@@ -1,6 +1,6 @@
 [
     {
-        "id": "20873147fa42798a",
+        "id": "1a2ba2d9e2d2d1a3",
         "type": "tab",
         "label": "Fluxo 1",
         "disabled": false,
@@ -8,43 +8,566 @@
         "env": []
     },
     {
-        "id": "aafc7af14e3532f9",
-        "type": "ui-base",
-        "name": "My Dashboard",
-        "path": "/dashboard",
-        "appIcon": "",
-        "includeClientData": true,
-        "acceptsClientConfig": [
-            "ui-notification",
-            "ui-control"
-        ],
-        "showPathInSidebar": false,
-        "headerContent": "page",
-        "navigationStyle": "default",
-        "titleBarStyle": "default",
-        "showReconnectNotification": true,
-        "notificationDisplayTime": 1,
-        "showDisconnectNotification": true,
-        "allowInstall": true
+        "id": "a5d3b3d602377987",
+        "type": "debug",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Debug",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1030,
+        "y": 460,
+        "wires": []
     },
     {
-        "id": "7880d6766d21596f",
-        "type": "ui-theme",
-        "name": "Default Theme",
-        "colors": {
-            "surface": "#121212",
-            "primary": "#009f91",
-            "bgPage": "#000000",
-            "groupBg": "#050505",
-            "groupOutline": "#292929"
+        "id": "f09f3e0f4e3c6efc",
+        "type": "function",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Prepara Payload",
+        "func": "\nconst PAYLOAD_SIZE = 12;\n\nif(msg.status){\n    context.set(\"buffer\",Buffer.alloc(0));\n    node.status({});\n    return [null,null,{topic:\"reset\"}];\n}\nlet acumulado = context.get(\"buffer\") || Buffer.alloc(0);\nlet contador = context.get(\"contador\") || 0;\n\n// A entrada deve ser Buffer\nif (!Buffer.isBuffer(msg.payload)) {\n    node.warn(\"Esperado Buffer TCP\");\n    return null;\n}\n\n// Acumula os bytes recebidos\nacumulado = Buffer.concat([acumulado, msg.payload]);\n\nconst amostras = [];\nconst contatos = [];\nconst debug = [];\n\n// Processa pacotes completos de 12 bytes\nwhile (acumulado.length >= PAYLOAD_SIZE) {\n\n    const pacote = acumulado.subarray(0, PAYLOAD_SIZE);\n    acumulado = acumulado.subarray(PAYLOAD_SIZE);\n\n    const timestamp_us = pacote.readUInt32LE(0);\n    const raw = pacote.readInt32LE(4);\n    const status = pacote.readUInt8(8);\n\n    const tapete = pacote.readUInt8(9);\n    if (status > 1 || tapete > 1 || pacote.readUInt16LE(10)!==0) {\n        node.status({fill:\"red\",shape:\"ring\",text:\"Verifique os quadros de 12 bytes\"});\n        contatos.push({topic:\"reset\"});\n        continue;\n    }\n    if (!context.get(\"next\") || Date.now()>=context.get(\"next\")) {\n        context.set(\"next\",Date.now()+500);\n        node.status({fill:status?\"green\":\"blue\",shape:\"dot\",text:\"HX=\"+status+\" RAW=\"+raw+\" Tapete=\"+tapete+\" \"+new Date().toLocaleTimeString()});\n    }\n    contatos.push({topic:\"tapete\",payload:{timestamp_us,tapete}});\n    if (status !== 1) {\n        continue;\n    }\n\n    // Mensagem para a função principal\n    const medicao = {\n        topic: \"sensor\",\n        payload: {\n            raw: raw,\n            tempo_us: timestamp_us,\n            tapete, status: status\n        }\n    };\n\n    // Envia todas as amostras\n    amostras.push(medicao);\n\n    contador++;\n\n    // Debug: uma a cada 10 amostras\n    if (contador >= 10) {\n        contador = 0;\n        debug.push({\n            payload: {\n                timestamp_us: timestamp_us,\n                raw_value: raw,\n                tapete, status: status,\n                status_ok: true\n            }\n        });\n    }\n}\n\ncontext.set(\"buffer\", acumulado);\ncontext.set(\"contador\", contador);\n\nreturn [amostras, debug, contatos];\n",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"buffer\",Buffer.alloc(0));",
+        "finalize": "",
+        "libs": [],
+        "x": 390,
+        "y": 520,
+        "wires": [
+            [
+                "d57d5494d3f8de58",
+                "0bf2dd22510834c7"
+            ],
+            [],
+            [
+                "d5e4904a1d9c1f18"
+            ]
+        ]
+    },
+    {
+        "id": "15dd4b74d655f071",
+        "type": "tcp in",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "",
+        "server": "client",
+        "host": "127.0.0.1",
+        "port": "5000",
+        "datamode": "stream",
+        "datatype": "buffer",
+        "newline": "",
+        "topic": "",
+        "trim": false,
+        "base64": false,
+        "tls": "",
+        "x": 150,
+        "y": 520,
+        "wires": [
+            [
+                "f09f3e0f4e3c6efc"
+            ]
+        ]
+    },
+    {
+        "id": "25406d8401f74129",
+        "type": "comment",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Harware Sensor Interface",
+        "info": "",
+        "x": 170,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "d57d5494d3f8de58",
+        "type": "function",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Controle, pico e CSV",
+        "func": "// Entrada: msg.topic = \"sensor\", \"controle_gravacao\" \"watchdog\" ou \"loadCalib\".\n// Saídas: 1=estado para dashboard; 2=cabeçalho CSV (sobrescreve); 3=linha CSV (anexa); 4=reservada.\nlet s = context.get(\"state\") || {\n  forca: 0, pico: 0, amostras: 0, escala: 50,\n  online: false, gravando: false, modo: null,\n  mensagem: \"Aguardando dados do sensor.\",\n  inicio: null, ultimaLeitura: 0, csvFile: null, csvStamp: null, primeiroUs: null, ultimoUs: null\n};\ns.escala = Math.max(50, Math.ceil(Math.abs(Number(s.pico) || 0)));\nlet calib = flow.get(\"calib\");\nlet outUI = null, outHeader = null, outRow = null, outHTTP = null;\nconst now = Date.now();\n\nfunction uiMessage() {\n  return { payload: {\n    forca: s.forca, pico: s.pico, amostras: s.amostras,\n    escala: s.escala, online: s.online, gravando: s.gravando,\n    modo: s.modo, mensagem: s.mensagem,\n    arquivoDisponivel: !s.gravando && s.amostras > 0 && !!s.csvFile\n  }};\n}\nfunction csvEscape(v) {\n  const x = String(v);\n  return /[\",\\r\\n]/.test(x) ? '\"' + x.replace(/\"/g, '\"\"') + '\"' : x;\n}\nfunction stopRecording(reason) {\n  const timer = context.get(\"recordTimer\");\n  if (timer) clearTimeout(timer);\n  context.set(\"recordTimer\", null);\n  s.gravando = false;\n  s.modo = null;\n  s.mensagem = reason;\n  flow.set(\"ultimoEnsaio\", { csvFile:s.csvFile, csvStamp:s.csvStamp, amostras:s.amostras, gravando:false });\n}\nif (msg.topic === \"loadCalib\") {\n  try {\n    const p = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\n    if (!p || typeof p !== \"object\") throw Error(\"JSON de calibração inválido\");\n    const offset = Number(p.offset), factor = Number(p.factor);\n    if (!Number.isFinite(offset) || !Number.isFinite(factor) || factor === 0)\n      throw Error(\"offset ou factor inválido\");\n    calib = { offset, factor, abs: p.abs !== false,\n      p1: p.p1 || null, p2: p.p2 || null, updatedAt: p.updatedAt || null };\n    flow.set(\"calib\", calib);\n    s.mensagem = \"Calibração carregada.\";\n  } catch (err) {\n    node.warn(\"Erro ao carregar calibração: \" + err.message);\n    s.mensagem = \"Erro na calibração: \" + err.message;\n  }\n  outUI = uiMessage();\n} else if (msg.topic === \"controle_gravacao\") {\n  const p = msg.payload || {};\n  if (p.acao === \"iniciar\") {\n    if (s.gravando) {\n      s.mensagem = \"Já existe uma gravação em andamento.\";\n    } else {\n      const d = Number(p.duracao);\n      if (![0, 5, 30].includes(d)) {\n        s.mensagem = \"Duração inválida.\";\n      } else {\n        s.gravando = true;\n        s.modo = d;\n        s.amostras = 0;\n        s.pico = 0;\n        s.escala = 50;\n        s.inicio = Date.now();\n        flow.set(\"ultimoEnsaio\", null);\n        s.primeiroUs = null;\n        s.ultimoUs = null;\n        s.mensagem = d === 0 ? \"Gravação livre iniciada.\" : \"Gravação de \" + d + \" s iniciada.\";\n        // Data/hora local do Raspberry Pi, definida no início da aquisição.\n        const dt = new Date();\n        const pad = n => String(n).padStart(2, '0');\n        s.csvStamp = dt.getFullYear() + '-' + pad(dt.getMonth()+1) + '-' + pad(dt.getDate())\n          + '_' + pad(dt.getHours()) + '-' + pad(dt.getMinutes()) + '-' + pad(dt.getSeconds());\n        s.csvFile = \"/home/admin/Medidas/temporario_\" + s.csvStamp + \".csv\";\n        outHeader = { filename: s.csvFile, payload: \"amostra,tempo_s,tempo_sensor_us,raw,forca_N\\r\\n\" };\n        if (d > 0) {\n          const timer = setTimeout(() => {\n            let st = context.get(\"state\");\n            if (st && st.gravando) {\n              st.gravando = false;\n              st.modo = null;\n              st.mensagem = \"Gravação concluída.\";\n              context.set(\"state\", st);\n              flow.set(\"ultimoEnsaio\", {csvFile:st.csvFile,csvStamp:st.csvStamp,amostras:st.amostras,gravando:false});\n              context.set(\"recordTimer\", null);\n              node.send([{ payload: {\n                forca: st.forca, pico: st.pico, amostras: st.amostras,\n                escala: st.escala, online: st.online, gravando: st.gravando,\n                modo: st.modo, mensagem: st.mensagem, arquivoDisponivel: st.amostras > 0 && !!st.csvFile\n              }}, null, null, null]);\n            }\n          }, d * 1000);\n          context.set(\"recordTimer\", timer);\n        }\n      }\n    }\n  } else if (p.acao === \"parar\") {\n    if (s.gravando) stopRecording(\"Gravação interrompida manualmente.\");\n    else s.mensagem = \"Não há gravação em andamento.\";\n  }\n  outUI = uiMessage();\n} else if (msg.topic === \"sensor\") {\n  const p = msg.payload;\n  let f = NaN;\n  let raw = NaN;\n  let hasRaw = false;\n  let tempoUs = NaN;\n  if (typeof p === \"string\" && p.trim().startsWith(\"R,\")) {\n    const parts = p.trim().split(\",\");\n    if (parts.length >= 3 && Number.isFinite(Number(parts[1]))) {\n      tempoUs = Number(parts[1]);\n      raw = Number(parts[2]); hasRaw = true;\n    }\n  } else if (p && typeof p === \"object\" && p.raw !== undefined) {\n    raw = Number(p.raw); hasRaw = true;\n    if (p.tempo_us !== undefined) tempoUs = Number(p.tempo_us);\n  } else {\n    const value = p && typeof p === \"object\" ?\n      (p.forca !== undefined ? p.forca : (p.force !== undefined ? p.force : p.n)) : p;\n    if (value !== null && value !== undefined && value !== \"\") f = Number(value);\n  }\n  if (hasRaw) {\n    if (calib && Number.isFinite(raw)) {\n      const grams = (raw - calib.offset) / calib.factor;\n      const kg = calib.abs ? Math.abs(grams / 1000) : grams / 1000;\n      f = kg * 9.80665;\n    } else {\n      node.warn(!calib ? \"RAW recebido sem calibração carregada\" : \"RAW inválido\");\n    }\n  }\n  if (Number.isFinite(f)) {\n    f = Math.abs(f);\n    s.forca = f;\n    s.ultimaLeitura = now;\n    s.online = true;\n    if (s.gravando) {\n      if (f > s.pico) s.pico = f;\n      s.escala = Math.max(50, Math.ceil(s.pico));\n      s.amostras += 1;\n      // O primeiro timestamp do sensor define t=0 do CSV.\n      // Se o sensor reiniciar seu contador, inicia uma nova referência.\n      if (Number.isFinite(tempoUs)) {\n        if (s.primeiroUs === null || (s.ultimoUs !== null && tempoUs < s.ultimoUs)) {\n          s.primeiroUs = tempoUs;\n        }\n        s.ultimoUs = tempoUs;\n      }\n      const elapsed = Number.isFinite(tempoUs) && s.primeiroUs !== null\n        ? (tempoUs - s.primeiroUs) / 1000000\n        : (now - s.inicio) / 1000;\n      outRow = { filename: s.csvFile, payload: [\n        s.amostras, elapsed.toFixed(6),\n        Number.isFinite(tempoUs) ? tempoUs : \"\",\n        hasRaw ? raw : \"\", Math.round(Math.abs(f))\n      ].join(\",\") + \"\\r\\n\" };\n    }\n  }\n  outUI = uiMessage();\n  if (false && msg.res && msg.req) {\n    outHTTP = {\n      req: msg.req, res: msg.res,\n      statusCode: Number.isFinite(f) ? 200 : 400,\n      headers: { \"Content-Type\": \"application/json; charset=utf-8\" },\n      payload: JSON.stringify(Number.isFinite(f)\n        ? { ok: true, forca: s.forca, gravando: s.gravando }\n        : { ok: false, erro: \"Envie {forca: N}, {raw: valor} ou R,tempo_us,raw; RAW requer calibração.\" })\n    };\n  }\n} else if (msg.topic === \"watchdog\") {\n  s.online = s.ultimaLeitura > 0 && (now - s.ultimaLeitura < 5000);\n  outUI = uiMessage();\n}\ncontext.set(\"state\", s);\nreturn [outUI, outHeader, outRow];",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 780,
+        "y": 520,
+        "wires": [
+            [
+                "8ae2cb17e268e196",
+                "a5d3b3d602377987"
+            ],
+            [
+                "6c3692cac65423ff"
+            ],
+            [
+                "50ee30d8d6f449d1"
+            ]
+        ]
+    },
+    {
+        "id": "8ae2cb17e268e196",
+        "type": "ui-template",
+        "z": "1a2ba2d9e2d2d1a3",
+        "group": "df89db2d649611fa",
+        "page": "",
+        "ui": "",
+        "name": "Monitor de força",
+        "order": 1,
+        "width": "12",
+        "height": "auto",
+        "head": "",
+        "format": "<template>\n  <div class=\"force-panel\">\n    <header class=\"force-header\">\n      <div>\n        <h2>MONITOR DE FORÇA</h2>\n        <p>Célula de carga · Aquisição de dados</p>\n      </div>\n      <span :class=\"['status', online ? 'online' : 'offline']\">\n        {{ online ? 'SENSOR ONLINE' : 'SENSOR OFFLINE' }}\n      </span>\n    </header>\n\n    <section class=\"force-main\">\n      <h3>FORÇA INSTANTÂNEA</h3>\n      <div class=\"force-value\">\n        <span>{{ formatInteger(forca) }}</span><strong>N</strong>\n      </div>\n      <div v-if=\"gravando\" class=\"countdown countdown-pulse\" role=\"timer\" aria-live=\"off\">\n        <strong>{{ segundosDecorridos }}</strong><span class=\"countdown-unit\">s</span>\n      </div>\n      <div class=\"gauge-wrap\">\n        <svg class=\"needle-gauge\" viewBox=\"0 0 360 220\" role=\"img\" aria-label=\"Indicador de força com ponteiro\">\n          <path d=\"M 36 176 A 144 144 0 0 1 324 176\"\n            fill=\"none\" stroke=\"#303739\" stroke-width=\"19\" stroke-linecap=\"round\"/>\n          <path d=\"M 36 176 A 144 144 0 0 1 324 176\"\n            fill=\"none\" stroke=\"#009f91\" stroke-width=\"12\" stroke-linecap=\"round\"\n            :stroke-dasharray=\"arcDash\" />\n          <g v-for=\"tick in gaugeTicks\" :key=\"tick.i\">\n            <line :x1=\"tick.x1\" :y1=\"tick.y1\" :x2=\"tick.x2\" :y2=\"tick.y2\"\n              :stroke=\"tick.major ? '#d4d9d8' : '#77807f'\"\n              :stroke-width=\"tick.major ? 2.5 : 1.5\" />\n            <text v-if=\"tick.major\" :x=\"tick.tx\" :y=\"tick.ty\"\n              text-anchor=\"middle\" dominant-baseline=\"middle\"\n              fill=\"#c7d0ce\" font-size=\"12\">{{ tick.label }}</text>\n          </g>\n          <line x1=\"180\" y1=\"176\" :x2=\"needleX\" :y2=\"needleY\"\n            stroke=\"#f1f6f4\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n          <circle cx=\"180\" cy=\"176\" r=\"10\" fill=\"#009f91\" stroke=\"#c4e9e4\" stroke-width=\"3\"/>\n        </svg>\n        <div class=\"gauge-range\"><span>0 N</span><span>{{ formatInteger(escala) }} N</span></div>\n      </div>\n    </section>\n\n    <section class=\"metrics\">\n      <div class=\"metric-card\">\n        <span>Pico do ensaio</span>\n        <strong>{{ formatInteger(pico) }} N</strong>\n      </div>\n      <div class=\"metric-card\">\n        <span>Amostras gravadas</span>\n        <strong>{{ amostras.toLocaleString('pt-BR') }}</strong>\n      </div>\n    </section>\n\n    <section class=\"acquisition\">\n      <h3>Aquisição de dados</h3>\n      <p>Selecione a duração da gravação</p>\n      <div class=\"duration-options\">\n        <button v-for=\"op in opcoes\" :key=\"op.valor\"\n          :class=\"{ selected: gravando && modo === op.valor }\"\n          :disabled=\"gravando\" @click=\"iniciar(op.valor)\">\n          <span class=\"option-icon\">{{ op.icone }}</span>\n          <strong>{{ op.nome }}</strong>\n        </button>\n      </div>\n      <div class=\"record-status\" v-if=\"gravando\">\n        <span class=\"record-dot\"></span>\n        Gravando — {{ modoTexto }}\n        <button class=\"stop-button\" @click=\"parar\">Parar gravação</button>\n      </div>\n      <p class=\"hint\" v-else>{{ mensagem }}</p>\n      <div class=\"download-actions\" v-if=\"arquivoDisponivel && !gravando\">\n        <button class=\"download-button\" @click=\"baixarCSV\" :disabled=\"baixando\">\n          {{ baixando ? 'Preparando CSV...' : '⬇ Baixar último CSV' }}\n        </button>\n        <p>Ao baixar, informe o paciente. O arquivo também será renomeado no Raspberry Pi.</p>\n      </div>\n    </section>\n  </div>\n</template>\n\n<script>\nexport default {\n  data() {\n    return {\n      forca: 0, pico: 0, amostras: 0, escala: 50,\n      online: false, gravando: false, modo: null,\n      mensagem: 'Aguardando dados do sensor.',\n      arquivoDisponivel: false, baixando: false,\n      relogio: Date.now(), inicioCronometro: null, timerCronometro: null,\n      opcoes: [\n        { nome: '5 s', valor: 5, icone: '◴' },\n        { nome: '30 s', valor: 30, icone: '◷' },\n        { nome: 'Livre', valor: 0, icone: '∞' }\n      ]\n    }\n  },\n  computed: {\n    gaugeTicks() {\n      return Array.from({length: 11}, (_, i) => {\n        const ang = Math.PI - i * Math.PI / 10\n        const major = i % 2 === 0\n        return {\n          i, major, label: Math.round(Math.abs(this.escala) * i / 10),\n          x1: 180 + 122 * Math.cos(ang),\n          y1: 176 - 122 * Math.sin(ang),\n          x2: 180 + (major ? 135 : 130) * Math.cos(ang),\n          y2: 176 - (major ? 135 : 130) * Math.sin(ang),\n          tx: 180 + 104 * Math.cos(ang),\n          ty: 176 - 104 * Math.sin(ang)\n        }\n      })\n    },\n    gaugeAngle() {\n      const fraction = Math.max(0, Math.min(1, Math.abs(this.forca) / this.escala))\n      return Math.PI * (1 - fraction)\n    },\n    needleX() { return 180 + 102 * Math.cos(this.gaugeAngle) },\n    needleY() { return 176 - 102 * Math.sin(this.gaugeAngle) },\n    arcDash() {\n      const fraction = Math.max(0, Math.min(1, Math.abs(this.forca) / this.escala))\n      return `${(Math.PI * 144 * fraction).toFixed(3)} 999`\n    },\n    modoTexto() {\n      return this.modo === 0 ? 'tempo livre' : this.modo + ' segundos'\n    },\n    segundosDecorridos() {\n      if (!this.gravando || !this.inicioCronometro) return 0\n      return ((this.relogio - this.inicioCronometro) / 1000).toFixed(1).replace('.', ',')\n    }\n  },\n  mounted() {\n    this.timerCronometro = setInterval(() => { this.relogio = Date.now() }, 200)\n  },\n  beforeUnmount() {\n    if (this.timerCronometro) clearInterval(this.timerCronometro)\n  },\n  watch: {\n    msg(novaMsg) {\n      const p = novaMsg && novaMsg.payload\n      if (!p || typeof p !== 'object') return\n      if (p.forca !== undefined) this.forca = Number(p.forca) || 0\n      if (p.pico !== undefined) this.pico = Number(p.pico) || 0\n      if (p.amostras !== undefined) this.amostras = Number(p.amostras) || 0\n      if (p.online !== undefined) this.online = Boolean(p.online)\n      if (p.arquivoDisponivel !== undefined) this.arquivoDisponivel = Boolean(p.arquivoDisponivel)\n      if (p.gravando !== undefined) {\n        const estavaGravando = this.gravando\n        this.gravando = Boolean(p.gravando)\n        if (this.gravando && !estavaGravando) this.inicioCronometro = Date.now()\n        if (!this.gravando) this.inicioCronometro = null\n      }\n      if (p.modo !== undefined) this.modo = p.modo\n      if (p.mensagem !== undefined) this.mensagem = p.mensagem\n      if (p.escala !== undefined && Number(p.escala) > 0) this.escala = Number(p.escala)\n    }\n  },\n  methods: {\n    formatInteger(valor) {\n      return String(Math.round(Math.abs(Number(valor) || 0)))\n    },\n    iniciar(duracao) {\n      this.send({ topic: 'controle_gravacao',\n        payload: { acao: 'iniciar', duracao: duracao } })\n    },\n    parar() {\n      this.send({ topic: 'controle_gravacao', payload: { acao: 'parar' } })\n    },\n    async baixarCSV() {\n      const nome = window.prompt('Informe o nome do paciente:')\n      if (nome === null) return\n      if (!nome.trim()) { window.alert('Informe o nome do paciente.'); return }\n      this.baixando = true\n      try {\n        const response = await fetch('/medidas/baixar', {\n          method: 'POST',\n          headers: {'Content-Type': 'application/json'},\n          body: JSON.stringify({nome: nome.trim()})\n        })\n        if (!response.ok) throw new Error(await response.text())\n        const blob = await response.blob()\n        const fileName = response.headers.get('X-Filename') || 'medida.csv'\n        const url = URL.createObjectURL(blob)\n        const a = document.createElement('a')\n        a.href = url; a.download = fileName\n        document.body.appendChild(a); a.click(); a.remove()\n        setTimeout(() => URL.revokeObjectURL(url), 60000)\n      } catch (e) {\n        window.alert('Não foi possível baixar: ' + e.message)\n      } finally { this.baixando = false }\n    }\n  }\n}\n</script>\n\n<style>\n.force-panel{box-sizing:border-box;width:100%;padding:16px;background:#050505;color:#e5e5e5;border:1px solid #292929;border-radius:15px;font-family:Arial,sans-serif}\n.force-panel *{box-sizing:border-box}\n.force-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:20px;border-bottom:1px solid #202020}\n.force-header h2{font-size:17px;margin:2px 0 7px}\n.force-header p,.acquisition>p{margin:0;font-size:13px;color:#bdbdbd}\n.status{white-space:nowrap;border-radius:20px;padding:5px 8px;font-size:11px;font-weight:bold}\n.online{background:#002b1a;color:#00d879}.offline{background:#351414;color:#ff7777}\n.force-main{padding:24px 10px 22px;text-align:center}\n.force-main h3{margin:0 0 12px;font-size:13px;color:#c7c7c7}\n.force-value{display:flex;justify-content:center;align-items:baseline;gap:8px;margin-bottom:12px}\n.force-value span{color:#009f91;font-size:27px;font-weight:500}.force-value strong{font-size:17px}\n.countdown{width:min(100%,360px);margin:0 auto 16px;padding:10px 16px;border:2px solid #ff3333;border-radius:14px;background:#001b18;color:#eafffc;display:flex;align-items:baseline;justify-content:center;gap:6px}\n.countdown-label{font-size:11px;font-weight:bold;letter-spacing:.12em;color:#2b0000}\n.countdown strong{font-size:clamp(58px,10vw,92px);line-height:.95;color:#ffb3b3;font-variant-numeric:tabular-nums}\n.countdown-unit{font-size:clamp(24px,4vw,36px);font-weight:bold;color:#b7d9d5}\n.countdown-pulse{animation:countdownBlink .3s steps(2,start) infinite}\n@keyframes countdownBlink{to{opacity:.35}}\n.scale-labels{display:flex;justify-content:space-between;max-width:320px;margin:0 auto 17px;font-size:12px;color:#c5c5c5}\n.force-bar{width:min(100%,320px);height:10px;background:#292929;border-radius:10px;overflow:hidden;margin:0 auto}\n.force-fill{height:100%;background:#009f91;border-radius:10px;transition:width 100ms linear}\n.scale-note{font-size:12px;color:#bdbdbd;margin:10px 0 0}\n.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:20px}\n.metric-card{min-width:0;border:1px solid #303030;border-radius:13px;padding:14px 12px}\n.metric-card span{display:block;font-size:12px;color:#c5c5c5;margin-bottom:8px}\n.metric-card strong{display:block;font-size:20px;overflow-wrap:anywhere}\n.acquisition{border-top:1px solid #202020;padding-top:20px}.acquisition h3{margin:0 0 7px;font-size:15px}\n.duration-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}\n.duration-options button{min-width:0;min-height:70px;border:1px solid #303030;border-radius:13px;background:#050505;color:#e5e5e5;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;cursor:pointer;font:inherit}\n.duration-options button.selected{border:2px solid #009f91;background:#001b18}\n.duration-options button:disabled{opacity:.65;cursor:not-allowed}\n.option-icon{font-size:22px;line-height:1}.duration-options button strong{font-size:15px}\n.record-status{margin-top:16px;padding:12px;border-radius:9px;background:#171717;font-size:13px}\n.record-dot{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#ff5757}\n.stop-button{display:block;margin-top:12px;padding:8px 12px;border:1px solid #7c3333;border-radius:7px;background:#351414;color:#fff;cursor:pointer}\n.hint{margin-top:12px!important;font-size:12px!important}\n@media(max-width:420px){.force-panel{padding:12px}.force-header h2{font-size:15px}.status{font-size:9px}.metric-card{padding:12px 9px}}\n.download-actions{margin-top:16px;padding:14px;border:1px solid #20534e;border-radius:12px;background:#071b19}\n.download-button{border:0;border-radius:9px;padding:12px 18px;background:#009f91;color:white;font-weight:bold;cursor:pointer}\n.download-button:disabled{opacity:.5;cursor:wait}\n.download-actions p{font-size:12px;color:#bdbdbd;margin:9px 0 0}\n.gauge-wrap{width:min(100%,400px);margin:0 auto}\n.needle-gauge{width:100%;height:auto;display:block;overflow:visible}\n.gauge-range{display:flex;justify-content:space-between;padding:0 18px;font-size:13px;color:#cbd2d0;margin-top:-14px}\n@media(max-width:420px){.gauge-range{padding:0 8px}}\n</style>",
+        "noerr": 0,
+        "storeOutMessages": true,
+        "passthru": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 780,
+        "y": 600,
+        "wires": [
+            [
+                "d57d5494d3f8de58"
+            ]
+        ]
+    },
+    {
+        "id": "50ee30d8d6f449d1",
+        "type": "file",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Anexar amostras CSV",
+        "filename": "filename",
+        "filenameType": "msg",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "false",
+        "encoding": "utf8",
+        "x": 1080,
+        "y": 540,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "6c3692cac65423ff",
+        "type": "file",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Criar CSV (cabeçalho)",
+        "filename": "filename",
+        "filenameType": "msg",
+        "appendNewline": false,
+        "createDir": true,
+        "overwriteFile": "true",
+        "encoding": "utf8",
+        "x": 1080,
+        "y": 500,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "c840c785d95decb8",
+        "type": "inject",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Inicializador",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 0.3,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 170,
+        "y": 240,
+        "wires": [
+            [
+                "d292c07eb248b3af"
+            ]
+        ]
+    },
+    {
+        "id": "d292c07eb248b3af",
+        "type": "file in",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Calibração",
+        "filename": "/home/admin/balanca_calibracao.json",
+        "filenameType": "str",
+        "format": "utf8",
+        "chunk": false,
+        "sendError": true,
+        "encoding": "none",
+        "allProps": false,
+        "x": 330,
+        "y": 240,
+        "wires": [
+            [
+                "b495f0dfd182cf54"
+            ]
+        ]
+    },
+    {
+        "id": "b495f0dfd182cf54",
+        "type": "change",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "topic = loadCalib",
+        "rules": [
+            {
+                "t": "set",
+                "p": "topic",
+                "pt": "msg",
+                "to": "loadCalib",
+                "tot": "str"
+            }
+        ],
+        "x": 510,
+        "y": 240,
+        "wires": [
+            [
+                "d57d5494d3f8de58",
+                "0bf2dd22510834c7"
+            ]
+        ]
+    },
+    {
+        "id": "195fd002ca323526",
+        "type": "inject",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Verificar sensor",
+        "props": [
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "1",
+        "crontab": "",
+        "once": true,
+        "onceDelay": 0.5,
+        "topic": "watchdog",
+        "x": 170,
+        "y": 480,
+        "wires": [
+            [
+                "d57d5494d3f8de58",
+                "d5e4904a1d9c1f18"
+            ]
+        ]
+    },
+    {
+        "id": "0bf2dd22510834c7",
+        "type": "function",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Calibração 2 pontos",
+        "func": "\n// Calibração independente: offset, ponto 1 e ponto 2.\n// Saída 1: UI; saída 2: gravação; saída 3: não utilizada.\nconst PATH='/home/admin/balanca_calibracao.json';\nconst N=100;\nlet s=context.get('cal')||{\n raw:null,last:0,queue:[],capture:null,offset:null,\n p1:null,p2:null,m1:100,m2:500,abs:true,saved:null,\n message:'Aguardando sensor.',error:false,pending:false\n};\nconst now=Date.now();\nlet fileMsg=null;\nconst finite=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));\nfunction publish(){\n return {payload:{\n  raw:s.raw,online:s.last>0&&now-s.last<5000,\n  offset:s.offset,p1:s.p1,p2:s.p2,m1:s.m1,m2:s.m2,\n  abs:s.abs,saved:s.saved,message:s.message,error:s.error,\n  capture:s.capture?{target:s.capture.target,count:s.capture.samples.length,total:N}:null,\n  pending:s.pending\n }};\n}\nif(msg.topic==='sensor'){\n const raw=Number(msg.payload?.raw);\n if(Number.isFinite(raw)&&raw!==0){\n  s.raw=raw;s.last=now;\n  if(s.capture){\n   s.capture.samples.push(raw);\n   if(s.capture.samples.length>=N){\n    const mean=s.capture.samples.reduce((a,b)=>a+b,0)/N;\n    const target=s.capture.target;\n    s[target]=mean;\n    s.capture=null;\n    s.message=`${target.toUpperCase()} capturado (média de ${N} amostras): ${mean.toFixed(2)}`;\n   }\n  }\n }\n if(now-(context.get('uiAt')||0)<180){\n  context.set('cal',s);return null;\n }\n context.set('uiAt',now);\n}else if(msg.topic==='loadCalib'){\n try{\n  const c=typeof msg.payload==='string'?JSON.parse(msg.payload):msg.payload;\n  if(c&&finite(c.offset)&&finite(c.factor)&&Number(c.factor)!==0){\n   s.saved=c;s.offset=Number(c.offset);\n   s.p1=finite(c.p1?.raw)?Number(c.p1.raw):null;\n   s.p2=finite(c.p2?.raw)?Number(c.p2.raw):null;\n   s.m1=finite(c.p1?.grams)?Number(c.p1.grams):100;\n   s.m2=finite(c.p2?.grams)?Number(c.p2.grams):500;\n   s.abs=c.abs!==false;s.message='Calibração existente carregada.';s.error=false;\n  }\n }catch(e){s.message='Falha ao carregar: '+e.message;s.error=true;}\n}else if(msg.topic==='calib_control'){\n const p=msg.payload||{};\n s.error=false;\n if(['offset','p1','p2'].includes(p.action)){\n  if(s.pending){s.message='Aguarde o salvamento terminar.';s.error=true;}\n  else if(now-s.last>2000||!Number.isFinite(s.raw)){\n   s.message='Sensor sem leitura recente.';s.error=true;\n  }else{\n   s.capture={target:p.action,samples:[]};\n   s.message='Capturando '+N+' amostras para '+p.action+'...';\n  }\n }else if(p.action==='save'){\n  const m1=Number(p.m1),m2=Number(p.m2);\n  if(s.pending){s.message='Salvamento já em andamento.';s.error=true;}\n  else if(s.capture){s.message='Aguarde a captura terminar.';s.error=true;}\n  else if(![s.offset,s.p1,s.p2].every(Number.isFinite)){\n   s.message='Capture offset, ponto 1 e ponto 2.';s.error=true;\n  }else if(!finite(p.m1)||!finite(p.m2)||m1===m2){\n   s.message='Massas inválidas ou iguais.';s.error=true;\n  }else{\n   const factor=(s.p2-s.p1)/(m2-m1);\n   if(!Number.isFinite(factor)||factor===0){\n    s.message='Factor inválido: verifique os pontos.';s.error=true;\n   }else{\n    const c={offset:s.offset,factor,abs:p.abs!==false,\n      p1:{raw:s.p1,grams:m1},p2:{raw:s.p2,grams:m2},\n      updatedAt:new Date().toISOString()};\n    s.pending=true;s.m1=m1;s.m2=m2;s.abs=c.abs;\n    s.message='Gravando arquivo...';\n    fileMsg={filename:PATH,payload:JSON.stringify(c,null,2)+'\\n'};\n   }\n  }\n }else if(p.action==='reset'){\n  s.capture=null;s.p1=null;s.p2=null;\n  s.message='Pontos limpos; calibração em disco preservada.';\n }\n}else if(msg.topic==='writeConfirmed'){\n // Esta confirmação é emitida pela saída do nó File após escrita.\n try{\n  const c=JSON.parse(msg.payload);\n  s.saved=c;s.pending=false;s.message='Calibração salva e aplicada.';s.error=false;\n }catch(e){s.pending=false;s.error=true;s.message='Erro na confirmação: '+e.message;}\n}\ncontext.set('cal',s);\nreturn [publish(),fileMsg,null];\n",
+        "outputs": 3,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 760,
+        "y": 240,
+        "wires": [
+            [
+                "18a5757a2b893cc8"
+            ],
+            [
+                "c7be715fba9946b3"
+            ],
+            []
+        ]
+    },
+    {
+        "id": "c7be715fba9946b3",
+        "type": "file",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Salva calibração",
+        "filename": "filename",
+        "filenameType": "msg",
+        "appendNewline": false,
+        "createDir": false,
+        "overwriteFile": "true",
+        "encoding": "utf8",
+        "x": 980,
+        "y": 240,
+        "wires": [
+            [
+                "d6fc677eed93abd6"
+            ]
+        ]
+    },
+    {
+        "id": "d6fc677eed93abd6",
+        "type": "file in",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Reler calibração após escrita",
+        "filename": "/home/admin/balanca_calibracao.json",
+        "filenameType": "str",
+        "format": "utf8",
+        "chunk": false,
+        "sendError": true,
+        "encoding": "none",
+        "allProps": false,
+        "x": 1220,
+        "y": 240,
+        "wires": [
+            [
+                "b057671524fdf3cc"
+            ]
+        ]
+    },
+    {
+        "id": "18a5757a2b893cc8",
+        "type": "ui-template",
+        "z": "1a2ba2d9e2d2d1a3",
+        "group": "cali_group_2026",
+        "page": "",
+        "ui": "",
+        "name": "Calibrar célula de carga",
+        "order": 1,
+        "width": "12",
+        "height": "auto",
+        "head": "",
+        "format": "<template>\n<div class=\"cal-root\">\n<header><h2>CALIBRAÇÃO DA CÉLULA DE CARGA</h2><p>Offset independente · fator calculado exclusivamente pelos pontos 1 e 2</p></header>\n<div class=\"cal-live\"><div><small>RAW ATUAL</small><div class=\"cal-raw\">{{raw===null?'—':raw.toLocaleString('pt-BR')}}</div></div><span :class=\"online?'ok':'off'\">{{online?'SENSOR ONLINE':'SEM LEITURA'}}</span></div>\n<section class=\"cal-summary\"><h3>1. Offset — zero independente</h3><p>Remova toda a carga. Captura da média de 100 amostras; não interfere no cálculo do factor.</p><button @click=\"capture('offset')\" :disabled=\"!online||pending||!!capturing\">Capturar offset</button><p>Offset RAW: <strong>{{fmt(offset)}}</strong></p></section>\n<div class=\"cal-grid\" style=\"margin-top:14px\">\n<section><h3>2. Ponto 1</h3><label>Massa 1 (g)<input type=\"number\" step=\"any\" v-model.number=\"m1\"></label><button @click=\"capture('p1')\" :disabled=\"!online||pending||!!capturing\">Capturar RAW 1</button><p>RAW 1: <strong>{{fmt(p1)}}</strong></p></section>\n<section><h3>3. Ponto 2</h3><label>Massa 2 (g)<input type=\"number\" step=\"any\" v-model.number=\"m2\"></label><button @click=\"capture('p2')\" :disabled=\"!online||pending||!!capturing\">Capturar RAW 2</button><p>RAW 2: <strong>{{fmt(p2)}}</strong></p></section>\n</div>\n<section class=\"cal-summary\"><h3>4. Conferir e salvar</h3><p>factor = (RAW 2 − RAW 1) / (massa 2 − massa 1)</p>\n<div class=\"cal-stats\"><div><small>OFFSET</small><strong>{{fmt(offset)}}</strong></div><div><small>FACTOR (RAW/g)</small><strong>{{factor===null?'—':factor.toFixed(6)}}</strong></div></div>\n<label class=\"check\"><input type=\"checkbox\" v-model=\"absolute\"> Usar módulo da força (abs)</label>\n<div class=\"cal-actions\"><button class=\"primary\" @click=\"save\" :disabled=\"!canSave||pending||!!capturing\">Salvar calibração</button><button @click=\"reset\" :disabled=\"pending\">Limpar pontos</button></div>\n<p :class=\"erro?'error':'info'\">{{mensagem}}</p><p v-if=\"capturing\">Capturando {{capturing.target}}: {{capturing.count}} / {{capturing.total}} amostras</p></section>\n<section class=\"cal-saved\" v-if=\"saved\"><h3>Calibração no arquivo</h3><p>Offset: {{saved.offset}} · Factor: {{Number(saved.factor).toFixed(6)}} · abs: {{saved.abs}}</p><p>Atualização: {{saved.updatedAt||'não informada'}}</p></section>\n</div>\n</template>\n<script>\nexport default {\ndata(){return {raw:null,online:false,offset:null,p1:null,p2:null,m1:100,m2:500,absolute:true,saved:null,mensagem:'Aguardando...',erro:false,capturing:null,pending:false,_savedAt:null}},\ncomputed:{\n factor(){if(this.p1===null||this.p2===null||!Number.isFinite(Number(this.m1))||!Number.isFinite(Number(this.m2))||Number(this.m1)===Number(this.m2))return null;const f=(this.p2-this.p1)/(this.m2-this.m1);return Number.isFinite(f)&&f!==0?f:null},\n canSave(){return this.offset!==null&&this.factor!==null}\n},\nwatch:{msg(m){const p=m?.payload;if(!p||typeof p!=='object')return;\n if('raw'in p)this.raw=p.raw;if('online'in p)this.online=!!p.online;\n if('offset'in p)this.offset=p.offset;if('p1'in p)this.p1=p.p1;if('p2'in p)this.p2=p.p2;\n if('capture'in p)this.capturing=p.capture;if('pending'in p)this.pending=!!p.pending;\n if('saved'in p)this.saved=p.saved;if('message'in p)this.mensagem=p.message;if('error'in p)this.erro=!!p.error;\n if(p.saved&&this._savedAt!==p.saved.updatedAt){this._savedAt=p.saved.updatedAt;this.m1=Number(p.saved.p1?.grams);this.m2=Number(p.saved.p2?.grams);this.absolute=p.saved.abs!==false;}\n}},\nmethods:{\n fmt(v){return v===null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})},\n capture(action){this.send({topic:'calib_control',payload:{action}})},\n save(){this.send({topic:'calib_control',payload:{action:'save',m1:this.m1,m2:this.m2,abs:this.absolute}})},\n reset(){this.send({topic:'calib_control',payload:{action:'reset'}})}\n}}\n</script>\n<style>\n.cal-root{background:#080a0c;color:#eee;border:1px solid #30343a;border-radius:14px;padding:22px;font-family:Arial,sans-serif;max-width:1100px;margin:auto}.cal-root *{box-sizing:border-box}.cal-root h2{font-size:20px;margin:0 0 6px}.cal-root h3{font-size:16px;margin:0 0 12px}.cal-root p{color:#bfc3c8;font-size:13px}.cal-root header{border-bottom:1px solid #34383d;padding-bottom:12px}.cal-live{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:22px 0}.cal-live small,.cal-stats small{color:#aaa;font-size:11px;display:block}.cal-raw{font-size:32px;color:#13b6a5;font-weight:600;margin-top:5px}.cal-live span{font-size:11px;border-radius:30px;padding:8px 10px}.ok{background:#073d2b;color:#6af2b3}.off{background:#481c20;color:#ffa3a3}.cal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.cal-grid section,.cal-summary,.cal-saved{border:1px solid #33383e;border-radius:12px;padding:18px}.cal-root label{display:block;font-size:13px;margin:12px 0}.cal-root input[type=number]{display:block;width:100%;margin-top:8px;padding:10px;background:#15191c;color:white;border:1px solid #4b525a;border-radius:7px}.cal-root button{border:1px solid #4a565b;border-radius:8px;padding:11px 14px;background:#20292d;color:white;cursor:pointer}.cal-root button:disabled{opacity:.4;cursor:not-allowed}.cal-summary{margin-top:14px}.cal-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cal-stats div{background:#171b1e;border-radius:8px;padding:12px;overflow-wrap:anywhere}.cal-stats strong{display:block;margin-top:7px;font-size:20px}.cal-root .check{display:flex;align-items:center;gap:9px}.cal-actions{display:flex;gap:10px;flex-wrap:wrap}.cal-actions .primary{background:#008e81;border-color:#008e81}.cal-root .error{color:#ff9c9c}.cal-root .info{color:#8ce6cc}.cal-saved{margin-top:14px}.cal-saved p{overflow-wrap:anywhere}@media(max-width:700px){.cal-grid{grid-template-columns:1fr}.cal-root{padding:14px}.cal-raw{font-size:25px}}\n</style>",
+        "noerr": 0,
+        "storeOutMessages": true,
+        "passthru": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 750,
+        "y": 160,
+        "wires": [
+            [
+                "0bf2dd22510834c7"
+            ]
+        ]
+    },
+    {
+        "id": "b057671524fdf3cc",
+        "type": "function",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Confirmar gravação",
+        "func": "let c;try {c=JSON.parse(msg.payload);}catch(e){node.error('Falha ao reler calibração: '+e.message,msg);return null;}return [{topic:'writeConfirmed',payload:JSON.stringify(c)},{topic:'loadCalib',payload:c}];",
+        "outputs": 2,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 490,
+        "y": 360,
+        "wires": [
+            [
+                "0bf2dd22510834c7"
+            ],
+            [
+                "d57d5494d3f8de58"
+            ]
+        ]
+    },
+    {
+        "id": "cb773c52f346a4d2",
+        "type": "http in",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Download CSV por paciente",
+        "url": "/medidas/baixar",
+        "method": "post",
+        "upload": false,
+        "skipBodyParsing": false,
+        "swaggerDoc": "",
+        "x": 200,
+        "y": 720,
+        "wires": [
+            [
+                "0236941eda5be7dd"
+            ]
+        ]
+    },
+    {
+        "id": "0236941eda5be7dd",
+        "type": "function",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Renomear e enviar CSV",
+        "func": "// Requer o módulo nativo fs na aba Setup desta Function: var fs, module fs.\n// A rota HTTP deve ser protegida por autenticação/rede confiável.\nconst DIR='/home/admin/Medidas/';\nconst info=flow.get('ultimoEnsaio');\nconst nome=String(msg.payload?.nome || '').trim();\nconst slug=nome.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'')\n  .toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80);\nfunction fail(status,reason){msg.statusCode=status;msg.headers={'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'};msg.payload=reason;node.send(msg);}\nif (!slug){fail(400,'Informe o nome do paciente.');return null;}\nif (!info || info.gravando || !info.csvFile || !info.csvStamp || info.amostras<1){fail(409,'Nenhum ensaio concluído disponível.');return null;}\nif (!/^\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}$/.test(info.csvStamp)){fail(400,'Data do ensaio inválida.');return null;}\nconst source=info.csvFile;\nif (!source.startsWith(DIR) || !/^[-a-zA-Z0-9_.]+\\.csv$/.test(source.slice(DIR.length))){fail(400,'Caminho inválido.');return null;}\nconst targetName=slug+'_'+info.csvStamp+'.csv';\nconst dest=DIR+targetName;\n// Não executa gravação no caminho de uma aquisição ativa.\nconst lock=flow.get('csvDownloadBusy');\nif(lock){fail(409,'Outro download está sendo preparado.');return null;}\nflow.set('csvDownloadBusy',true);\n(async()=>{\n try{\n   if(source!==dest){\n     await fs.promises.copyFile(source,dest,fs.constants.COPYFILE_EXCL);\n   }\n   const data=await fs.promises.readFile(dest);\n   if(source!==dest) await fs.promises.unlink(source);\n   flow.set('ultimoEnsaio',{...info,csvFile:dest});\n   msg.statusCode=200;\n   msg.headers={'Content-Type':'text/csv; charset=utf-8',\n     'Content-Disposition':'attachment; filename=\"'+targetName+'\"',\n     'X-Filename':targetName,'Cache-Control':'no-store'};\n   msg.payload=data;\n   node.send(msg);\n }catch(e){node.error('Erro ao preparar CSV: '+e.message,msg);fail(e.code==='EEXIST'?409:500,e.code==='EEXIST'?'Arquivo de paciente já existe.':'Erro ao preparar o CSV.');}\n finally{flow.set('csvDownloadBusy',false);}\n})();\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [
+            {
+                "var": "fs",
+                "module": "fs"
+            }
+        ],
+        "x": 470,
+        "y": 720,
+        "wires": [
+            [
+                "d6991e681c953403"
+            ]
+        ]
+    },
+    {
+        "id": "d6991e681c953403",
+        "type": "http response",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Enviar arquivo CSV",
+        "statusCode": "",
+        "headers": {},
+        "x": 730,
+        "y": 720,
+        "wires": []
+    },
+    {
+        "id": "3a0c52d65a6e76d5",
+        "type": "http in",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "",
+        "url": "/",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 310,
+        "y": 120,
+        "wires": [
+            [
+                "48451fe1be94edc7"
+            ]
+        ]
+    },
+    {
+        "id": "48451fe1be94edc7",
+        "type": "http response",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "",
+        "statusCode": "302",
+        "headers": {
+            "Location": "/dashboard"
         },
-        "sizes": {
-            "density": "default",
-            "pagePadding": "12px",
-            "groupGap": "12px",
-            "groupBorderRadius": "4px",
-            "widgetGap": "12px"
-        }
+        "x": 520,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "d5e4904a1d9c1f18",
+        "type": "function",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Medir tempo de voo",
+        "func": "// Tempos em microssegundos, medidos pelo ESP32\nconst PREPARO=1000000, SAIDA=1000000, MIN_VOO=80000, MAX_VOO=15000000, DEBOUNCE=30000;\n// Exigir continuidade e várias amostras. O tempo do evento é o da primeira borda.\nconst PRESENCA=350000, CONTATO_STEP=60000, INTERVALO_MAX=75000;\nconst now=Date.now(), amostra=msg.topic==='tapete';\nconst t=amostra?msg.payload.timestamp_us>>>0:0;\nlet s=context.get('s')||{modo:'simples'};\nconst key=()=>[s.modo,s.primeiro,s.online,s.fase,s.c,s.livre,s.progresso].join('/');\nconst antes=key();\nconst dt=(a,b)=>(a-b)>>>0;\nfunction preparar(b){\n    s.fase=s.modo==='step'?(s.c?'liberar':'step'):(s.c?'preparo':'espera');\n    if(!s.voo){delete s.primeiro;delete s.contato;delete s.toque;}\n    s.base=b; s.progresso=0; s.livre=false;\n    delete s.borda;\n}\nif(msg.topic==='reset'||(s.online&&now-s.last>2000)||\n   (amostra&&s.prev!==undefined&&dt(t,s.prev)>2000000)){\n    s=s.voo?{modo:s.modo,voo:s.voo,primeiro:s.primeiro,contato:s.contato}:{modo:s.modo};\n}\nconst troca=msg.topic==='modo_salto' && ['simples','step','duplo'].includes(msg.payload) && msg.payload!==s.modo;\nconst reiniciar=msg.topic==='novo_salto' && msg.payload===true && s.online && s.fase==='resultado';\nif(troca||reiniciar){\n    s={modo:troca?msg.payload:s.modo,c:s.c,prev:s.prev,last:s.last,online:s.online};\n    if(s.online)preparar(s.prev);\n}\nif(amostra&&s.prev!==t){\n    const c=msg.payload.tapete;\n    if(s.prev!==undefined && dt(t,s.prev)>INTERVALO_MAX){\n        delete s.borda;\n        if(s.fase==='preparo')s.base=t;\n    }\n    s.prev=t;s.last=now;\n    if(!s.online){\n        s.online=true;s.c=0;\n        s.inicialOcupado=!!c && s.modo==='step';\n        preparar(t);\n        if(s.voo){s.fase='resultado';s.fora=t;}\n    }\n    // Confirma uma mudança persistente usando o instante da primeira borda.\n    // A primeira presença é mais lenta que as bordas de um salto em curso.\n    const entrada=c && (s.fase==='espera'||s.fase==='resultado');\n    const step=c && s.fase==='step';\n    const janela=entrada?PRESENCA:step?CONTATO_STEP:DEBOUNCE;\n    const minimo=entrada?8:step?3:2;\n    if(!c)s.inicialOcupado=false;\n    if(c===s.c)delete s.borda;\n    else if(s.borda===undefined){s.borda=t;s.n=1;}\n    else if(++s.n>=minimo && dt(t,s.borda)>=janela){\n        const b=s.borda;delete s.borda;s.c=c;\n        switch(s.fase){\n        case 'espera':case 'preparo':preparar(b);break;\n        case 'liberar':s.fase='step';break;\n        case 'step':if(s.inicialOcupado){s.fase='liberar';break;}s.toque=b;s.fase='pronto';break;\n        case 'pronto':\n            if(s.modo==='step')s.contato=dt(b,s.toque);\n            s.inicio=b;s.fase='saida';break;\n        case 'saida':case 'ar':{\n            const dur=dt(b,s.inicio);\n            if(dur<MIN_VOO){s.fase='pronto';delete s.contato;}\n            else if(dur>MAX_VOO)preparar(b);\n            else if(s.modo==='duplo'&&!s.primeiro){s.primeiro=dur;s.toque=b;s.fase='pronto';}\n            else {\n                // Entre a primeira aterrissagem e a segunda decolagem confirmada.\n                if(s.modo==='duplo')s.contato=dt(s.inicio,s.toque);\n                s.voo=dur;s.fase='resultado';s.livre=false;}\n            break;\n        }\n        case 'resultado':\n            if(s.modo==='step')break;\n            if(!c)s.fora=b;\n            else if(s.livre||dt(b,s.fora)>=SAIDA)preparar(b);\n            break;\n        }\n    }\n    if(s.borda===undefined){\n        if(s.fase==='preparo'){\n            s.progresso=Math.min(100,5*Math.floor(20*dt(t,s.base)/PREPARO));\n            if(s.progresso===100){s.fase='pronto';delete s.voo;delete s.primeiro;delete s.contato;delete s.toque;}\n        }\n        if(s.fase==='saida'||s.fase==='ar'){\n            const dur=dt(t,s.inicio);\n            if(dur>MAX_VOO)preparar(t);\n            else if(dur>=MIN_VOO)s.fase='ar';\n        }\n        if(s.modo!=='step'&&s.fase==='resultado'&&!s.c&&s.fora!==undefined&&dt(t,s.fora)>=SAIDA)s.livre=true;\n    }\n}\nconst enviar=reiniciar||troca||antes!==key()||!s.sent||now-s.sent>=1000;\nif(enviar)s.sent=now;\ncontext.set('s',s);\nif(!enviar)return null;\nconst medida=us=>({tempo_voo_us:us??null,altura_cm:us?122.625*(us/1e6)**2:null});\nconst saltos=s.modo==='duplo'?[medida(s.primeiro),medida(s.voo)]:[medida(s.voo)];\nreturn {payload:{modo:s.modo,saltos,contato_us:s.contato??null,fase:!s.online?'offline':s.fase==='saida'?'pronto':s.fase,\n    tapete:s.online?s.c:null,progresso:s.progresso||0,livre:!!s.livre,\n    tempo_voo_us:s.voo??null,altura_cm:s.voo?122.625*(s.voo/1e6)**2:null}};\n",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "context.set(\"s\",null);",
+        "finalize": "",
+        "libs": [],
+        "x": 780,
+        "y": 660,
+        "wires": [
+            [
+                "9cb0b4b5d0cdd2c5"
+            ]
+        ]
+    },
+    {
+        "id": "9cb0b4b5d0cdd2c5",
+        "type": "ui-template",
+        "z": "1a2ba2d9e2d2d1a3",
+        "group": "1d755e2fb9d3235c",
+        "page": "",
+        "ui": "",
+        "name": "Tapete de contato",
+        "order": 1,
+        "width": "12",
+        "height": "auto",
+        "head": "",
+        "format": "<template>\n<div class=\"salto33\">\n<header><strong>Salto vertical</strong><span :class=\"{ativo:p.tapete===1}\">{{p.tapete===1?'● Com contato':p.tapete===0?'○ Sem contato':'Sem sinal'}}</span></header>\n<nav aria-label=\"Modo de salto\">\n<button v-for=\"m in modos\" :key=\"m.id\" type=\"button\" :aria-pressed=\"modo===m.id\" @click=\"send({topic:'modo_salto',payload:m.id})\">{{m.nome}}</button>\n</nav>\n<div class=\"guia\" :class=\"p.fase\" aria-live=\"polite\">\n<svg viewBox=\"0 0 120 140\" width=\"94\" aria-hidden=\"true\">\n<path d=\"M22 114H98L112 128H8Z\" fill=\"currentColor\" opacity=\".25\"/>\n<path d=\"M8 128H112\" stroke=\"currentColor\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n<g v-if=\"p.tapete===1||p.fase==='ar'\" :transform=\"p.fase==='ar'?'translate(0 -22)':''\">\n<circle cx=\"60\" cy=\"35\" r=\"11\" fill=\"currentColor\"/>\n<path :d=\"p.fase==='ar'?'M28 32L49 55H71L92 32M60 55V80L83 98M60 80L37 98':'M32 79L49 55H71L88 79M60 55V85L77 116M60 85L43 116'\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"10\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n</g></svg>\n<div style=\"flex:1\"><h2>{{guia[0]}}</h2><p>{{guia[1]}}</p><progress v-if=\"p.fase==='preparo'\" aria-label=\"Preparação\" :value=\"p.progresso\" max=\"100\"></progress></div>\n</div>\n<div v-if=\"modo==='step'\" class=\"tempoStep\">Tempo de contato <strong>{{numero(p.contato_us==null?null:p.contato_us/1000,1)}} ms</strong></div>\n<div v-for=\"(r,i) in registros\" :key=\"i\">\n<div v-if=\"modo==='duplo' && i===1\" class=\"tempoStep\" style=\"margin-top:14px\" aria-live=\"polite\">Tempo de contato entre saltos <strong>{{numero(p.contato_us==null?null:p.contato_us/1000,1)}} ms</strong></div>\n<h3 v-if=\"modo==='duplo'\">{{i+1}}º salto</h3>\n<div class=\"medidas\" aria-live=\"polite\">\n<section><b>Tempo de voo</b><div>{{numero(r.tempo_voo_us==null?null:r.tempo_voo_us/1e6,4)}} <small>s</small></div></section>\n<section><b>Altura do salto</b><div>{{numero(r.altura_cm,2)}} <small>cm</small></div></section>\n</div></div>\n<footer><button v-if=\"p.fase==='resultado'\" type=\"button\" @click=\"send({topic:'novo_salto',payload:true})\">Nova tentativa</button>\n<span>{{p.fase!=='resultado' && p.tempo_voo_us?'Resultado anterior':'Trocar de modo limpa a tentativa atual.'}}</span></footer>\n</div>\n</template>\n<script>\nexport default {\ncomputed:{\nmodos(){return [{id:'simples',nome:'Salto simples'},{id:'step',nome:'Salto com step'},{id:'duplo',nome:'Salto duplo'}]},\np(){return this.msg?.payload||{}},\nmodo(){return this.p.modo||'simples'},\nregistros(){return this.p.saltos||[{}]},\nguia(){\nconst p=this.p,duplo=this.modo==='duplo',step=this.modo==='step',segundo=duplo&&this.registros[0].tempo_voo_us!=null;\nreturn ({\nliberar:['Libere o tapete','Posicione-se sobre o step antes de começar.'],\nstep:['Salte do step','Aterrisse no tapete e salte novamente de imediato.'],\nespera:['Suba no tapete',duplo?'Faça dois saltos consecutivos após o sinal verde.':'Aguarde o sinal verde.'],\npreparo:['Atleta detectado','Mantenha a posição por 1 segundo.'],\npronto:step?['Salte agora!','Medindo o tempo de contato.']:[duplo?(segundo?'Faça o 2º salto!':'Faça o 1º salto!'):'Pode saltar!',duplo&&!segundo?'Ao aterrissar, salte novamente.':'Salte e aterrisse no tapete.'],\nar:[duplo?(segundo?'2º salto em voo':'1º salto em voo'):'Em voo','Aguardando a aterrissagem.'],\nresultado:step?['Salto registrado','Volte ao step e selecione Nova tentativa.']:[duplo?'Dois saltos registrados':'Salto registrado',p.livre?'Suba novamente para repetir.':'Saia por 1 segundo e volte ou selecione Nova tentativa.']\n})[p.fase]||['Sem sinal','Aguardando dados do tapete.']\n}},\nmethods:{numero(x,d){return x==null?'—':x.toFixed(d).replace('.',',')}}\n}\n</script>\n<style>\n.salto33{background:#f2f6fa;color:#12324a;padding:clamp(12px,3vw,32px);border-radius:18px}\n.salto33 header,.salto33 .guia,.salto33 footer{display:flex;align-items:center;gap:12px}\n.salto33 header{justify-content:space-between;flex-wrap:wrap;font-size:23px}\n.salto33 header span{font-size:15px;background:#e2e9f0;border-radius:30px;padding:6px 14px}\n.salto33 header .ativo{background:#caf5e6;color:#075944}\n.salto33 .guia{background:white;border-radius:16px;margin:18px 0;padding:16px}\n.salto33 svg{color:#0b806e;flex-shrink:0;width:min(22%,100px)}\n.salto33 h2{font-size:clamp(21px,3vw,32px);line-height:1.2}\n.salto33 p{margin:8px 0 0;color:#43596b;font-size:17px}\n.salto33 .medidas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:14px}\n.salto33 section{background:#11334b;color:white;padding:22px 14px;text-align:center;border-radius:16px;container-type:inline-size}\n.salto33 section+section{background:#065e54}\n.salto33 section b{color:#a1efde;font-size:17px}\n.salto33 section div{font-size:clamp(30px,17cqw,86px);font-weight:700;font-variant-numeric:tabular-nums}\n.salto33 small{font-size:.4em}\n.salto33 footer{margin-top:18px;color:#42596b;font-size:15px}\n.salto33 .preparo{background:#fff2cd;color:#754409}\n.salto33 progress{width:100%;height:16px;accent-color:#087962}\n.salto33 .pronto{background:#087453;color:white}\n.salto33 .pronto :is(p,svg){color:white}\n.salto33 .pronto h2{font-size:clamp(28px,5vw,54px)}\n.salto33 .ar{background:#dcefff}\n.salto33 button{background:#11334b;color:white;border-radius:10px;padding:12px 20px;font-size:17px;font-weight:bold}\n.salto33 footer{flex-wrap:wrap}\n.salto33 nav{display:flex;flex-wrap:wrap;background:#dfe8ef;padding:5px;border-radius:14px;margin-top:15px}\n.salto33 nav button{flex:1;background:transparent;color:#20465f;white-space:nowrap;font-size:16px}\n.salto33 nav button[aria-pressed=true]{background:#11334b;color:white}\n.salto33 .tempoStep{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#d4eee8;padding:14px 22px;border-radius:14px;margin-bottom:14px;font-size:18px}\n.salto33 .tempoStep strong{font-size:32px;color:#075747}\n.salto33 h3{margin:12px 0 6px}\n.salto33 .step{background:#d4eee8}\n.salto33 .guia svg{max-height:108px}\n.salto33 section{padding:12px}\n.salto33 section div{font-size:clamp(28px,15cqw,62px)}\n</style>",
+        "noerr": 0,
+        "storeOutMessages": false,
+        "passthru": false,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 1040,
+        "y": 660,
+        "wires": [
+            [
+                "d5e4904a1d9c1f18"
+            ]
+        ]
+    },
+    {
+        "id": "45eb7895a19e6d23",
+        "type": "status",
+        "z": "1a2ba2d9e2d2d1a3",
+        "name": "Estado TCP",
+        "scope": [
+            "15dd4b74d655f071"
+        ],
+        "x": 150,
+        "y": 600,
+        "wires": [
+            [
+                "f09f3e0f4e3c6efc"
+            ]
+        ]
+    },
+    {
+        "id": "df89db2d649611fa",
+        "type": "ui-group",
+        "name": "Aquisição",
+        "page": "4b53fb2a6061d39e",
+        "width": 12,
+        "height": 0,
+        "order": 1,
+        "showTitle": false,
+        "className": "",
+        "visible": true,
+        "disabled": false,
+        "groupType": "default"
+    },
+    {
+        "id": "cali_group_2026",
+        "type": "ui-group",
+        "name": "Calibração da célula de carga",
+        "page": "cali_page_2026",
+        "width": 12,
+        "height": 0,
+        "order": 1,
+        "showTitle": false,
+        "className": "",
+        "visible": true,
+        "disabled": false,
+        "groupType": "default"
+    },
+    {
+        "id": "1d755e2fb9d3235c",
+        "type": "ui-group",
+        "name": "Tempo de voo",
+        "page": "81a9a47d048b0aa6",
+        "width": 12,
+        "height": 0,
+        "order": 1,
+        "showTitle": false,
+        "className": "",
+        "visible": true,
+        "disabled": false,
+        "groupType": "default"
     },
     {
         "id": "4b53fb2a6061d39e",
@@ -116,488 +639,78 @@
         "disabled": "false"
     },
     {
-        "id": "df89db2d649611fa",
-        "type": "ui-group",
-        "name": "Aquisição",
-        "page": "4b53fb2a6061d39e",
-        "width": 12,
-        "height": 0,
-        "order": 1,
-        "showTitle": false,
-        "className": "",
-        "visible": true,
-        "disabled": false,
-        "groupType": "default"
-    },
-    {
-        "id": "cali_group_2026",
-        "type": "ui-group",
-        "name": "Calibração da célula de carga",
-        "page": "cali_page_2026",
-        "width": 12,
-        "height": 0,
-        "order": 1,
-        "showTitle": false,
-        "className": "",
-        "visible": true,
-        "disabled": false,
-        "groupType": "default"
-    },
-    {
-        "id": "2721d671110ae37d",
-        "type": "debug",
-        "z": "20873147fa42798a",
-        "name": "Debug",
-        "active": true,
-        "tosidebar": true,
-        "console": false,
-        "tostatus": false,
-        "complete": "payload",
-        "targetType": "msg",
-        "statusVal": "",
-        "statusType": "auto",
-        "x": 1030,
-        "y": 460,
-        "wires": []
-    },
-    {
-        "id": "65c59c88d84dcf93",
-        "type": "function",
-        "z": "20873147fa42798a",
-        "name": "Prepara Payload",
-        "func": "\nconst PAYLOAD_SIZE = 9;\n\nlet acumulado = context.get(\"buffer\") || Buffer.alloc(0);\nlet contador = context.get(\"contador\") || 0;\n\n// A entrada deve ser Buffer\nif (!Buffer.isBuffer(msg.payload)) {\n    node.warn(\"Esperado Buffer TCP\");\n    return null;\n}\n\n// Acumula os bytes recebidos\nacumulado = Buffer.concat([acumulado, msg.payload]);\n\nconst amostras = [];\nconst debug = [];\n\n// Processa pacotes completos de 9 bytes\nwhile (acumulado.length >= PAYLOAD_SIZE) {\n\n    const pacote = acumulado.subarray(0, PAYLOAD_SIZE);\n    acumulado = acumulado.subarray(PAYLOAD_SIZE);\n\n    const timestamp_us = pacote.readUInt32LE(0);\n    const raw = pacote.readInt32LE(4);\n    const status = pacote.readUInt8(8);\n\n    if (status !== 1 || raw === 0) {\n        continue;\n    }\n\n    // Mensagem para a função principal\n    const medicao = {\n        topic: \"sensor\",\n        payload: {\n            raw: raw,\n            tempo_us: timestamp_us,\n            status: status\n        }\n    };\n\n    // Envia todas as amostras\n    amostras.push(medicao);\n\n    contador++;\n\n    // Debug: uma a cada 10 amostras\n    if (contador >= 10) {\n        contador = 0;\n        debug.push({\n            payload: {\n                timestamp_us: timestamp_us,\n                raw_value: raw,\n                status: status,\n                status_ok: true\n            }\n        });\n    }\n}\n\ncontext.set(\"buffer\", acumulado);\ncontext.set(\"contador\", contador);\n\nreturn [amostras, debug];\n",
-        "outputs": 2,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 390,
-        "y": 520,
-        "wires": [
-            [
-                "246f6c8650013423",
-                "94d5b576cf6afd52"
-            ],
-            []
-        ]
-    },
-    {
-        "id": "8e197d32acb1e97e",
-        "type": "tcp in",
-        "z": "20873147fa42798a",
-        "name": "",
-        "server": "client",
-        "host": "localhost",
-        "port": "5000",
-        "datamode": "stream",
-        "datatype": "buffer",
-        "newline": "\\n",
-        "topic": "",
-        "trim": false,
-        "base64": false,
-        "tls": "",
-        "x": 150,
-        "y": 520,
-        "wires": [
-            [
-                "65c59c88d84dcf93"
-            ]
-        ]
-    },
-    {
-        "id": "76904b2759ad5184",
-        "type": "comment",
-        "z": "20873147fa42798a",
-        "name": "Harware Sensor Interface",
-        "info": "",
-        "x": 170,
-        "y": 440,
-        "wires": []
-    },
-    {
-        "id": "246f6c8650013423",
-        "type": "function",
-        "z": "20873147fa42798a",
-        "name": "Controle, pico e CSV",
-        "func": "// Entrada: msg.topic = \"sensor\", \"controle_gravacao\" \"watchdog\" ou \"loadCalib\".\n// Saídas: 1=estado para dashboard; 2=cabeçalho CSV (sobrescreve); 3=linha CSV (anexa); 4=reservada.\nlet s = context.get(\"state\") || {\n  forca: 0, pico: 0, amostras: 0, escala: 50,\n  online: false, gravando: false, modo: null,\n  mensagem: \"Aguardando dados do sensor.\",\n  inicio: null, ultimaLeitura: 0, csvFile: null, csvStamp: null, primeiroUs: null, ultimoUs: null\n};\ns.escala = Math.max(50, Math.ceil(Math.abs(Number(s.pico) || 0)));\nlet calib = flow.get(\"calib\");\nlet outUI = null, outHeader = null, outRow = null, outHTTP = null;\nconst now = Date.now();\n\nfunction uiMessage() {\n  return { payload: {\n    forca: s.forca, pico: s.pico, amostras: s.amostras,\n    escala: s.escala, online: s.online, gravando: s.gravando,\n    modo: s.modo, mensagem: s.mensagem,\n    arquivoDisponivel: !s.gravando && s.amostras > 0 && !!s.csvFile\n  }};\n}\nfunction csvEscape(v) {\n  const x = String(v);\n  return /[\",\\r\\n]/.test(x) ? '\"' + x.replace(/\"/g, '\"\"') + '\"' : x;\n}\nfunction stopRecording(reason) {\n  const timer = context.get(\"recordTimer\");\n  if (timer) clearTimeout(timer);\n  context.set(\"recordTimer\", null);\n  s.gravando = false;\n  s.modo = null;\n  s.mensagem = reason;\n  flow.set(\"ultimoEnsaio\", { csvFile:s.csvFile, csvStamp:s.csvStamp, amostras:s.amostras, gravando:false });\n}\nif (msg.topic === \"loadCalib\") {\n  try {\n    const p = typeof msg.payload === \"string\" ? JSON.parse(msg.payload) : msg.payload;\n    if (!p || typeof p !== \"object\") throw Error(\"JSON de calibração inválido\");\n    const offset = Number(p.offset), factor = Number(p.factor);\n    if (!Number.isFinite(offset) || !Number.isFinite(factor) || factor === 0)\n      throw Error(\"offset ou factor inválido\");\n    calib = { offset, factor, abs: p.abs !== false,\n      p1: p.p1 || null, p2: p.p2 || null, updatedAt: p.updatedAt || null };\n    flow.set(\"calib\", calib);\n    s.mensagem = \"Calibração carregada.\";\n  } catch (err) {\n    node.warn(\"Erro ao carregar calibração: \" + err.message);\n    s.mensagem = \"Erro na calibração: \" + err.message;\n  }\n  outUI = uiMessage();\n} else if (msg.topic === \"controle_gravacao\") {\n  const p = msg.payload || {};\n  if (p.acao === \"iniciar\") {\n    if (s.gravando) {\n      s.mensagem = \"Já existe uma gravação em andamento.\";\n    } else {\n      const d = Number(p.duracao);\n      if (![0, 5, 30].includes(d)) {\n        s.mensagem = \"Duração inválida.\";\n      } else {\n        s.gravando = true;\n        s.modo = d;\n        s.amostras = 0;\n        s.pico = 0;\n        s.escala = 50;\n        s.inicio = Date.now();\n        flow.set(\"ultimoEnsaio\", null);\n        s.primeiroUs = null;\n        s.ultimoUs = null;\n        s.mensagem = d === 0 ? \"Gravação livre iniciada.\" : \"Gravação de \" + d + \" s iniciada.\";\n        // Data/hora local do Raspberry Pi, definida no início da aquisição.\n        const dt = new Date();\n        const pad = n => String(n).padStart(2, '0');\n        s.csvStamp = dt.getFullYear() + '-' + pad(dt.getMonth()+1) + '-' + pad(dt.getDate())\n          + '_' + pad(dt.getHours()) + '-' + pad(dt.getMinutes()) + '-' + pad(dt.getSeconds());\n        s.csvFile = \"/home/admin/Medidas/temporario_\" + s.csvStamp + \".csv\";\n        outHeader = { filename: s.csvFile, payload: \"amostra,tempo_s,tempo_sensor_us,raw,forca_N\\r\\n\" };\n        if (d > 0) {\n          const timer = setTimeout(() => {\n            let st = context.get(\"state\");\n            if (st && st.gravando) {\n              st.gravando = false;\n              st.modo = null;\n              st.mensagem = \"Gravação concluída.\";\n              context.set(\"state\", st);\n              flow.set(\"ultimoEnsaio\", {csvFile:st.csvFile,csvStamp:st.csvStamp,amostras:st.amostras,gravando:false});\n              context.set(\"recordTimer\", null);\n              node.send([{ payload: {\n                forca: st.forca, pico: st.pico, amostras: st.amostras,\n                escala: st.escala, online: st.online, gravando: st.gravando,\n                modo: st.modo, mensagem: st.mensagem, arquivoDisponivel: st.amostras > 0 && !!st.csvFile\n              }}, null, null, null]);\n            }\n          }, d * 1000);\n          context.set(\"recordTimer\", timer);\n        }\n      }\n    }\n  } else if (p.acao === \"parar\") {\n    if (s.gravando) stopRecording(\"Gravação interrompida manualmente.\");\n    else s.mensagem = \"Não há gravação em andamento.\";\n  }\n  outUI = uiMessage();\n} else if (msg.topic === \"sensor\") {\n  const p = msg.payload;\n  let f = NaN;\n  let raw = NaN;\n  let hasRaw = false;\n  let tempoUs = NaN;\n  if (typeof p === \"string\" && p.trim().startsWith(\"R,\")) {\n    const parts = p.trim().split(\",\");\n    if (parts.length >= 3 && Number.isFinite(Number(parts[1]))) {\n      tempoUs = Number(parts[1]);\n      raw = Number(parts[2]); hasRaw = true;\n    }\n  } else if (p && typeof p === \"object\" && p.raw !== undefined) {\n    raw = Number(p.raw); hasRaw = true;\n    if (p.tempo_us !== undefined) tempoUs = Number(p.tempo_us);\n  } else {\n    const value = p && typeof p === \"object\" ?\n      (p.forca !== undefined ? p.forca : (p.force !== undefined ? p.force : p.n)) : p;\n    if (value !== null && value !== undefined && value !== \"\") f = Number(value);\n  }\n  if (hasRaw) {\n    if (calib && Number.isFinite(raw) && raw !== 0) {\n      const grams = (raw - calib.offset) / calib.factor;\n      const kg = calib.abs ? Math.abs(grams / 1000) : grams / 1000;\n      f = kg * 9.80665;\n    } else {\n      node.warn(!calib ? \"RAW recebido sem calibração carregada\" : \"RAW inválido\");\n    }\n  }\n  if (Number.isFinite(f)) {\n    f = Math.abs(f);\n    s.forca = f;\n    s.ultimaLeitura = now;\n    s.online = true;\n    if (s.gravando) {\n      if (f > s.pico) s.pico = f;\n      s.escala = Math.max(50, Math.ceil(s.pico));\n      s.amostras += 1;\n      // O primeiro timestamp do sensor define t=0 do CSV.\n      // Se o sensor reiniciar seu contador, inicia uma nova referência.\n      if (Number.isFinite(tempoUs)) {\n        if (s.primeiroUs === null || (s.ultimoUs !== null && tempoUs < s.ultimoUs)) {\n          s.primeiroUs = tempoUs;\n        }\n        s.ultimoUs = tempoUs;\n      }\n      const elapsed = Number.isFinite(tempoUs) && s.primeiroUs !== null\n        ? (tempoUs - s.primeiroUs) / 1000000\n        : (now - s.inicio) / 1000;\n      outRow = { filename: s.csvFile, payload: [\n        s.amostras, elapsed.toFixed(6),\n        Number.isFinite(tempoUs) ? tempoUs : \"\",\n        hasRaw ? raw : \"\", Math.round(Math.abs(f))\n      ].join(\",\") + \"\\r\\n\" };\n    }\n  }\n  outUI = uiMessage();\n  if (false && msg.res && msg.req) {\n    outHTTP = {\n      req: msg.req, res: msg.res,\n      statusCode: Number.isFinite(f) ? 200 : 400,\n      headers: { \"Content-Type\": \"application/json; charset=utf-8\" },\n      payload: JSON.stringify(Number.isFinite(f)\n        ? { ok: true, forca: s.forca, gravando: s.gravando }\n        : { ok: false, erro: \"Envie {forca: N}, {raw: valor} ou R,tempo_us,raw; RAW requer calibração.\" })\n    };\n  }\n} else if (msg.topic === \"watchdog\") {\n  s.online = s.ultimaLeitura > 0 && (now - s.ultimaLeitura < 5000);\n  outUI = uiMessage();\n}\ncontext.set(\"state\", s);\nreturn [outUI, outHeader, outRow];",
-        "outputs": 3,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 780,
-        "y": 520,
-        "wires": [
-            [
-                "14495ee9f0e8ecb6",
-                "2721d671110ae37d"
-            ],
-            [
-                "a63ab7b34ce99cd6"
-            ],
-            [
-                "475d7cf2801bd765"
-            ]
-        ]
-    },
-    {
-        "id": "14495ee9f0e8ecb6",
-        "type": "ui-template",
-        "z": "20873147fa42798a",
-        "group": "df89db2d649611fa",
-        "page": "",
-        "ui": "",
-        "name": "Monitor de força",
-        "order": 1,
-        "width": "12",
-        "height": "auto",
-        "head": "",
-        "format": "<template>\n  <div class=\"force-panel\">\n    <header class=\"force-header\">\n      <div>\n        <h2>MONITOR DE FORÇA</h2>\n        <p>Célula de carga · Aquisição de dados</p>\n      </div>\n      <span :class=\"['status', online ? 'online' : 'offline']\">\n        {{ online ? 'SENSOR ONLINE' : 'SENSOR OFFLINE' }}\n      </span>\n    </header>\n\n    <section class=\"force-main\">\n      <h3>FORÇA INSTANTÂNEA</h3>\n      <div class=\"force-value\">\n        <span>{{ formatInteger(forca) }}</span><strong>N</strong>\n      </div>\n      <div v-if=\"gravando\" class=\"countdown countdown-pulse\" role=\"timer\" aria-live=\"off\">\n        <strong>{{ segundosDecorridos }}</strong><span class=\"countdown-unit\">s</span>\n      </div>\n      <div class=\"gauge-wrap\">\n        <svg class=\"needle-gauge\" viewBox=\"0 0 360 220\" role=\"img\" aria-label=\"Indicador de força com ponteiro\">\n          <path d=\"M 36 176 A 144 144 0 0 1 324 176\"\n            fill=\"none\" stroke=\"#303739\" stroke-width=\"19\" stroke-linecap=\"round\"/>\n          <path d=\"M 36 176 A 144 144 0 0 1 324 176\"\n            fill=\"none\" stroke=\"#009f91\" stroke-width=\"12\" stroke-linecap=\"round\"\n            :stroke-dasharray=\"arcDash\" />\n          <g v-for=\"tick in gaugeTicks\" :key=\"tick.i\">\n            <line :x1=\"tick.x1\" :y1=\"tick.y1\" :x2=\"tick.x2\" :y2=\"tick.y2\"\n              :stroke=\"tick.major ? '#d4d9d8' : '#77807f'\"\n              :stroke-width=\"tick.major ? 2.5 : 1.5\" />\n            <text v-if=\"tick.major\" :x=\"tick.tx\" :y=\"tick.ty\"\n              text-anchor=\"middle\" dominant-baseline=\"middle\"\n              fill=\"#c7d0ce\" font-size=\"12\">{{ tick.label }}</text>\n          </g>\n          <line x1=\"180\" y1=\"176\" :x2=\"needleX\" :y2=\"needleY\"\n            stroke=\"#f1f6f4\" stroke-width=\"5\" stroke-linecap=\"round\"/>\n          <circle cx=\"180\" cy=\"176\" r=\"10\" fill=\"#009f91\" stroke=\"#c4e9e4\" stroke-width=\"3\"/>\n        </svg>\n        <div class=\"gauge-range\"><span>0 N</span><span>{{ formatInteger(escala) }} N</span></div>\n      </div>\n    </section>\n\n    <section class=\"metrics\">\n      <div class=\"metric-card\">\n        <span>Pico do ensaio</span>\n        <strong>{{ formatInteger(pico) }} N</strong>\n      </div>\n      <div class=\"metric-card\">\n        <span>Amostras gravadas</span>\n        <strong>{{ amostras.toLocaleString('pt-BR') }}</strong>\n      </div>\n    </section>\n\n    <section class=\"acquisition\">\n      <h3>Aquisição de dados</h3>\n      <p>Selecione a duração da gravação</p>\n      <div class=\"duration-options\">\n        <button v-for=\"op in opcoes\" :key=\"op.valor\"\n          :class=\"{ selected: gravando && modo === op.valor }\"\n          :disabled=\"gravando\" @click=\"iniciar(op.valor)\">\n          <span class=\"option-icon\">{{ op.icone }}</span>\n          <strong>{{ op.nome }}</strong>\n        </button>\n      </div>\n      <div class=\"record-status\" v-if=\"gravando\">\n        <span class=\"record-dot\"></span>\n        Gravando — {{ modoTexto }}\n        <button class=\"stop-button\" @click=\"parar\">Parar gravação</button>\n      </div>\n      <p class=\"hint\" v-else>{{ mensagem }}</p>\n      <div class=\"download-actions\" v-if=\"arquivoDisponivel && !gravando\">\n        <button class=\"download-button\" @click=\"baixarCSV\" :disabled=\"baixando\">\n          {{ baixando ? 'Preparando CSV...' : '⬇ Baixar último CSV' }}\n        </button>\n        <p>Ao baixar, informe o paciente. O arquivo também será renomeado no Raspberry Pi.</p>\n      </div>\n    </section>\n  </div>\n</template>\n\n<script>\nexport default {\n  data() {\n    return {\n      forca: 0, pico: 0, amostras: 0, escala: 50,\n      online: false, gravando: false, modo: null,\n      mensagem: 'Aguardando dados do sensor.',\n      arquivoDisponivel: false, baixando: false,\n      relogio: Date.now(), inicioCronometro: null, timerCronometro: null,\n      opcoes: [\n        { nome: '5 s', valor: 5, icone: '◴' },\n        { nome: '30 s', valor: 30, icone: '◷' },\n        { nome: 'Livre', valor: 0, icone: '∞' }\n      ]\n    }\n  },\n  computed: {\n    gaugeTicks() {\n      return Array.from({length: 11}, (_, i) => {\n        const ang = Math.PI - i * Math.PI / 10\n        const major = i % 2 === 0\n        return {\n          i, major, label: Math.round(Math.abs(this.escala) * i / 10),\n          x1: 180 + 122 * Math.cos(ang),\n          y1: 176 - 122 * Math.sin(ang),\n          x2: 180 + (major ? 135 : 130) * Math.cos(ang),\n          y2: 176 - (major ? 135 : 130) * Math.sin(ang),\n          tx: 180 + 104 * Math.cos(ang),\n          ty: 176 - 104 * Math.sin(ang)\n        }\n      })\n    },\n    gaugeAngle() {\n      const fraction = Math.max(0, Math.min(1, Math.abs(this.forca) / this.escala))\n      return Math.PI * (1 - fraction)\n    },\n    needleX() { return 180 + 102 * Math.cos(this.gaugeAngle) },\n    needleY() { return 176 - 102 * Math.sin(this.gaugeAngle) },\n    arcDash() {\n      const fraction = Math.max(0, Math.min(1, Math.abs(this.forca) / this.escala))\n      return `${(Math.PI * 144 * fraction).toFixed(3)} 999`\n    },\n    modoTexto() {\n      return this.modo === 0 ? 'tempo livre' : this.modo + ' segundos'\n    },\n    segundosDecorridos() {\n      if (!this.gravando || !this.inicioCronometro) return 0\n      return ((this.relogio - this.inicioCronometro) / 1000).toFixed(1).replace('.', ',')\n    }\n  },\n  mounted() {\n    this.timerCronometro = setInterval(() => { this.relogio = Date.now() }, 200)\n  },\n  beforeUnmount() {\n    if (this.timerCronometro) clearInterval(this.timerCronometro)\n  },\n  watch: {\n    msg(novaMsg) {\n      const p = novaMsg && novaMsg.payload\n      if (!p || typeof p !== 'object') return\n      if (p.forca !== undefined) this.forca = Number(p.forca) || 0\n      if (p.pico !== undefined) this.pico = Number(p.pico) || 0\n      if (p.amostras !== undefined) this.amostras = Number(p.amostras) || 0\n      if (p.online !== undefined) this.online = Boolean(p.online)\n      if (p.arquivoDisponivel !== undefined) this.arquivoDisponivel = Boolean(p.arquivoDisponivel)\n      if (p.gravando !== undefined) {\n        const estavaGravando = this.gravando\n        this.gravando = Boolean(p.gravando)\n        if (this.gravando && !estavaGravando) this.inicioCronometro = Date.now()\n        if (!this.gravando) this.inicioCronometro = null\n      }\n      if (p.modo !== undefined) this.modo = p.modo\n      if (p.mensagem !== undefined) this.mensagem = p.mensagem\n      if (p.escala !== undefined && Number(p.escala) > 0) this.escala = Number(p.escala)\n    }\n  },\n  methods: {\n    formatInteger(valor) {\n      return String(Math.round(Math.abs(Number(valor) || 0)))\n    },\n    iniciar(duracao) {\n      this.send({ topic: 'controle_gravacao',\n        payload: { acao: 'iniciar', duracao: duracao } })\n    },\n    parar() {\n      this.send({ topic: 'controle_gravacao', payload: { acao: 'parar' } })\n    },\n    async baixarCSV() {\n      const nome = window.prompt('Informe o nome do paciente:')\n      if (nome === null) return\n      if (!nome.trim()) { window.alert('Informe o nome do paciente.'); return }\n      this.baixando = true\n      try {\n        const response = await fetch('/medidas/baixar', {\n          method: 'POST',\n          headers: {'Content-Type': 'application/json'},\n          body: JSON.stringify({nome: nome.trim()})\n        })\n        if (!response.ok) throw new Error(await response.text())\n        const blob = await response.blob()\n        const fileName = response.headers.get('X-Filename') || 'medida.csv'\n        const url = URL.createObjectURL(blob)\n        const a = document.createElement('a')\n        a.href = url; a.download = fileName\n        document.body.appendChild(a); a.click(); a.remove()\n        setTimeout(() => URL.revokeObjectURL(url), 60000)\n      } catch (e) {\n        window.alert('Não foi possível baixar: ' + e.message)\n      } finally { this.baixando = false }\n    }\n  }\n}\n</script>\n\n<style>\n.force-panel{box-sizing:border-box;width:100%;padding:16px;background:#050505;color:#e5e5e5;border:1px solid #292929;border-radius:15px;font-family:Arial,sans-serif}\n.force-panel *{box-sizing:border-box}\n.force-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:20px;border-bottom:1px solid #202020}\n.force-header h2{font-size:17px;margin:2px 0 7px}\n.force-header p,.acquisition>p{margin:0;font-size:13px;color:#bdbdbd}\n.status{white-space:nowrap;border-radius:20px;padding:5px 8px;font-size:11px;font-weight:bold}\n.online{background:#002b1a;color:#00d879}.offline{background:#351414;color:#ff7777}\n.force-main{padding:24px 10px 22px;text-align:center}\n.force-main h3{margin:0 0 12px;font-size:13px;color:#c7c7c7}\n.force-value{display:flex;justify-content:center;align-items:baseline;gap:8px;margin-bottom:12px}\n.force-value span{color:#009f91;font-size:27px;font-weight:500}.force-value strong{font-size:17px}\n.countdown{width:min(100%,360px);margin:0 auto 16px;padding:10px 16px;border:2px solid #ff3333;border-radius:14px;background:#001b18;color:#eafffc;display:flex;align-items:baseline;justify-content:center;gap:6px}\n.countdown-label{font-size:11px;font-weight:bold;letter-spacing:.12em;color:#2b0000}\n.countdown strong{font-size:clamp(58px,10vw,92px);line-height:.95;color:#ffb3b3;font-variant-numeric:tabular-nums}\n.countdown-unit{font-size:clamp(24px,4vw,36px);font-weight:bold;color:#b7d9d5}\n.countdown-pulse{animation:countdownBlink .3s steps(2,start) infinite}\n@keyframes countdownBlink{to{opacity:.35}}\n.scale-labels{display:flex;justify-content:space-between;max-width:320px;margin:0 auto 17px;font-size:12px;color:#c5c5c5}\n.force-bar{width:min(100%,320px);height:10px;background:#292929;border-radius:10px;overflow:hidden;margin:0 auto}\n.force-fill{height:100%;background:#009f91;border-radius:10px;transition:width 100ms linear}\n.scale-note{font-size:12px;color:#bdbdbd;margin:10px 0 0}\n.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:20px}\n.metric-card{min-width:0;border:1px solid #303030;border-radius:13px;padding:14px 12px}\n.metric-card span{display:block;font-size:12px;color:#c5c5c5;margin-bottom:8px}\n.metric-card strong{display:block;font-size:20px;overflow-wrap:anywhere}\n.acquisition{border-top:1px solid #202020;padding-top:20px}.acquisition h3{margin:0 0 7px;font-size:15px}\n.duration-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}\n.duration-options button{min-width:0;min-height:70px;border:1px solid #303030;border-radius:13px;background:#050505;color:#e5e5e5;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;cursor:pointer;font:inherit}\n.duration-options button.selected{border:2px solid #009f91;background:#001b18}\n.duration-options button:disabled{opacity:.65;cursor:not-allowed}\n.option-icon{font-size:22px;line-height:1}.duration-options button strong{font-size:15px}\n.record-status{margin-top:16px;padding:12px;border-radius:9px;background:#171717;font-size:13px}\n.record-dot{display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#ff5757}\n.stop-button{display:block;margin-top:12px;padding:8px 12px;border:1px solid #7c3333;border-radius:7px;background:#351414;color:#fff;cursor:pointer}\n.hint{margin-top:12px!important;font-size:12px!important}\n@media(max-width:420px){.force-panel{padding:12px}.force-header h2{font-size:15px}.status{font-size:9px}.metric-card{padding:12px 9px}}\n.download-actions{margin-top:16px;padding:14px;border:1px solid #20534e;border-radius:12px;background:#071b19}\n.download-button{border:0;border-radius:9px;padding:12px 18px;background:#009f91;color:white;font-weight:bold;cursor:pointer}\n.download-button:disabled{opacity:.5;cursor:wait}\n.download-actions p{font-size:12px;color:#bdbdbd;margin:9px 0 0}\n.gauge-wrap{width:min(100%,400px);margin:0 auto}\n.needle-gauge{width:100%;height:auto;display:block;overflow:visible}\n.gauge-range{display:flex;justify-content:space-between;padding:0 18px;font-size:13px;color:#cbd2d0;margin-top:-14px}\n@media(max-width:420px){.gauge-range{padding:0 8px}}\n</style>",
-        "noerr": 0,
-        "storeOutMessages": true,
-        "passthru": false,
-        "resendOnRefresh": true,
-        "templateScope": "local",
-        "className": "",
-        "x": 780,
-        "y": 600,
-        "wires": [
-            [
-                "246f6c8650013423"
-            ]
-        ]
-    },
-    {
-        "id": "475d7cf2801bd765",
-        "type": "file",
-        "z": "20873147fa42798a",
-        "name": "Anexar amostras CSV",
-        "filename": "filename",
-        "filenameType": "msg",
-        "appendNewline": false,
-        "createDir": true,
-        "overwriteFile": "false",
-        "encoding": "utf8",
-        "x": 1080,
-        "y": 540,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "a63ab7b34ce99cd6",
-        "type": "file",
-        "z": "20873147fa42798a",
-        "name": "Criar CSV (cabeçalho)",
-        "filename": "filename",
-        "filenameType": "msg",
-        "appendNewline": false,
-        "createDir": true,
-        "overwriteFile": "true",
-        "encoding": "utf8",
-        "x": 1080,
-        "y": 500,
-        "wires": [
-            []
-        ]
-    },
-    {
-        "id": "5986e9187138c361",
-        "type": "inject",
-        "z": "20873147fa42798a",
-        "name": "Inicializador",
-        "props": [
+        "id": "81a9a47d048b0aa6",
+        "type": "ui-page",
+        "name": "Tapete de contato",
+        "ui": "aafc7af14e3532f9",
+        "path": "/tapete",
+        "icon": "shoe-print",
+        "layout": "grid",
+        "theme": "7880d6766d21596f",
+        "breakpoints": [
             {
-                "p": "payload"
+                "name": "Default",
+                "px": "0",
+                "cols": "3"
             },
             {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": true,
-        "onceDelay": 0.3,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 170,
-        "y": 240,
-        "wires": [
-            [
-                "a537b5d14ad2ad27"
-            ]
-        ]
-    },
-    {
-        "id": "a537b5d14ad2ad27",
-        "type": "file in",
-        "z": "20873147fa42798a",
-        "name": "Calibração",
-        "filename": "/home/admin/balanca_calibracao.json",
-        "filenameType": "str",
-        "format": "utf8",
-        "chunk": false,
-        "sendError": true,
-        "encoding": "none",
-        "allProps": false,
-        "x": 330,
-        "y": 240,
-        "wires": [
-            [
-                "2fd233efa313297a"
-            ]
-        ]
-    },
-    {
-        "id": "2fd233efa313297a",
-        "type": "change",
-        "z": "20873147fa42798a",
-        "name": "topic = loadCalib",
-        "rules": [
+                "name": "Tablet",
+                "px": "576",
+                "cols": "6"
+            },
             {
-                "t": "set",
-                "p": "topic",
-                "pt": "msg",
-                "to": "loadCalib",
-                "tot": "str"
+                "name": "Desktop",
+                "px": "1024",
+                "cols": "12"
             }
         ],
-        "x": 510,
-        "y": 240,
-        "wires": [
-            [
-                "246f6c8650013423",
-                "94d5b576cf6afd52"
-            ]
-        ]
-    },
-    {
-        "id": "28714d3db71454cb",
-        "type": "inject",
-        "z": "20873147fa42798a",
-        "name": "Verificar sensor",
-        "props": [
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "1",
-        "crontab": "",
-        "once": true,
-        "onceDelay": 0.5,
-        "topic": "watchdog",
-        "x": 170,
-        "y": 480,
-        "wires": [
-            [
-                "246f6c8650013423"
-            ]
-        ]
-    },
-    {
-        "id": "94d5b576cf6afd52",
-        "type": "function",
-        "z": "20873147fa42798a",
-        "name": "Calibração 2 pontos",
-        "func": "\n// Calibração independente: offset, ponto 1 e ponto 2.\n// Saída 1: UI; saída 2: gravação; saída 3: não utilizada.\nconst PATH='/home/admin/balanca_calibracao.json';\nconst N=100;\nlet s=context.get('cal')||{\n raw:null,last:0,queue:[],capture:null,offset:null,\n p1:null,p2:null,m1:100,m2:500,abs:true,saved:null,\n message:'Aguardando sensor.',error:false,pending:false\n};\nconst now=Date.now();\nlet fileMsg=null;\nconst finite=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));\nfunction publish(){\n return {payload:{\n  raw:s.raw,online:s.last>0&&now-s.last<5000,\n  offset:s.offset,p1:s.p1,p2:s.p2,m1:s.m1,m2:s.m2,\n  abs:s.abs,saved:s.saved,message:s.message,error:s.error,\n  capture:s.capture?{target:s.capture.target,count:s.capture.samples.length,total:N}:null,\n  pending:s.pending\n }};\n}\nif(msg.topic==='sensor'){\n const raw=Number(msg.payload?.raw);\n if(Number.isFinite(raw)&&raw!==0){\n  s.raw=raw;s.last=now;\n  if(s.capture){\n   s.capture.samples.push(raw);\n   if(s.capture.samples.length>=N){\n    const mean=s.capture.samples.reduce((a,b)=>a+b,0)/N;\n    const target=s.capture.target;\n    s[target]=mean;\n    s.capture=null;\n    s.message=`${target.toUpperCase()} capturado (média de ${N} amostras): ${mean.toFixed(2)}`;\n   }\n  }\n }\n if(now-(context.get('uiAt')||0)<180){\n  context.set('cal',s);return null;\n }\n context.set('uiAt',now);\n}else if(msg.topic==='loadCalib'){\n try{\n  const c=typeof msg.payload==='string'?JSON.parse(msg.payload):msg.payload;\n  if(c&&finite(c.offset)&&finite(c.factor)&&Number(c.factor)!==0){\n   s.saved=c;s.offset=Number(c.offset);\n   s.p1=finite(c.p1?.raw)?Number(c.p1.raw):null;\n   s.p2=finite(c.p2?.raw)?Number(c.p2.raw):null;\n   s.m1=finite(c.p1?.grams)?Number(c.p1.grams):100;\n   s.m2=finite(c.p2?.grams)?Number(c.p2.grams):500;\n   s.abs=c.abs!==false;s.message='Calibração existente carregada.';s.error=false;\n  }\n }catch(e){s.message='Falha ao carregar: '+e.message;s.error=true;}\n}else if(msg.topic==='calib_control'){\n const p=msg.payload||{};\n s.error=false;\n if(['offset','p1','p2'].includes(p.action)){\n  if(s.pending){s.message='Aguarde o salvamento terminar.';s.error=true;}\n  else if(now-s.last>2000||!Number.isFinite(s.raw)){\n   s.message='Sensor sem leitura recente.';s.error=true;\n  }else{\n   s.capture={target:p.action,samples:[]};\n   s.message='Capturando '+N+' amostras para '+p.action+'...';\n  }\n }else if(p.action==='save'){\n  const m1=Number(p.m1),m2=Number(p.m2);\n  if(s.pending){s.message='Salvamento já em andamento.';s.error=true;}\n  else if(s.capture){s.message='Aguarde a captura terminar.';s.error=true;}\n  else if(![s.offset,s.p1,s.p2].every(Number.isFinite)){\n   s.message='Capture offset, ponto 1 e ponto 2.';s.error=true;\n  }else if(!finite(p.m1)||!finite(p.m2)||m1===m2){\n   s.message='Massas inválidas ou iguais.';s.error=true;\n  }else{\n   const factor=(s.p2-s.p1)/(m2-m1);\n   if(!Number.isFinite(factor)||factor===0){\n    s.message='Factor inválido: verifique os pontos.';s.error=true;\n   }else{\n    const c={offset:s.offset,factor,abs:p.abs!==false,\n      p1:{raw:s.p1,grams:m1},p2:{raw:s.p2,grams:m2},\n      updatedAt:new Date().toISOString()};\n    s.pending=true;s.m1=m1;s.m2=m2;s.abs=c.abs;\n    s.message='Gravando arquivo...';\n    fileMsg={filename:PATH,payload:JSON.stringify(c,null,2)+'\\n'};\n   }\n  }\n }else if(p.action==='reset'){\n  s.capture=null;s.p1=null;s.p2=null;\n  s.message='Pontos limpos; calibração em disco preservada.';\n }\n}else if(msg.topic==='writeConfirmed'){\n // Esta confirmação é emitida pela saída do nó File após escrita.\n try{\n  const c=JSON.parse(msg.payload);\n  s.saved=c;s.pending=false;s.message='Calibração salva e aplicada.';s.error=false;\n }catch(e){s.pending=false;s.error=true;s.message='Erro na confirmação: '+e.message;}\n}\ncontext.set('cal',s);\nreturn [publish(),fileMsg,null];\n",
-        "outputs": 3,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 760,
-        "y": 240,
-        "wires": [
-            [
-                "2a800d50f86315bd"
-            ],
-            [
-                "eaf6af806c04e048"
-            ],
-            []
-        ]
-    },
-    {
-        "id": "eaf6af806c04e048",
-        "type": "file",
-        "z": "20873147fa42798a",
-        "name": "Salva calibração",
-        "filename": "filename",
-        "filenameType": "msg",
-        "appendNewline": false,
-        "createDir": false,
-        "overwriteFile": "true",
-        "encoding": "utf8",
-        "x": 980,
-        "y": 240,
-        "wires": [
-            [
-                "827ca515c108810a"
-            ]
-        ]
-    },
-    {
-        "id": "827ca515c108810a",
-        "type": "file in",
-        "z": "20873147fa42798a",
-        "name": "Reler calibração após escrita",
-        "filename": "/home/admin/balanca_calibracao.json",
-        "filenameType": "str",
-        "format": "utf8",
-        "chunk": false,
-        "sendError": true,
-        "encoding": "none",
-        "allProps": false,
-        "x": 1220,
-        "y": 240,
-        "wires": [
-            [
-                "b9116444a71f1506"
-            ]
-        ]
-    },
-    {
-        "id": "2a800d50f86315bd",
-        "type": "ui-template",
-        "z": "20873147fa42798a",
-        "group": "cali_group_2026",
-        "page": "",
-        "ui": "",
-        "name": "Calibrar célula de carga",
-        "order": 1,
-        "width": "12",
-        "height": "auto",
-        "head": "",
-        "format": "<template>\n<div class=\"cal-root\">\n<header><h2>CALIBRAÇÃO DA CÉLULA DE CARGA</h2><p>Offset independente · fator calculado exclusivamente pelos pontos 1 e 2</p></header>\n<div class=\"cal-live\"><div><small>RAW ATUAL</small><div class=\"cal-raw\">{{raw===null?'—':raw.toLocaleString('pt-BR')}}</div></div><span :class=\"online?'ok':'off'\">{{online?'SENSOR ONLINE':'SEM LEITURA'}}</span></div>\n<section class=\"cal-summary\"><h3>1. Offset — zero independente</h3><p>Remova toda a carga. Captura da média de 100 amostras; não interfere no cálculo do factor.</p><button @click=\"capture('offset')\" :disabled=\"!online||pending||!!capturing\">Capturar offset</button><p>Offset RAW: <strong>{{fmt(offset)}}</strong></p></section>\n<div class=\"cal-grid\" style=\"margin-top:14px\">\n<section><h3>2. Ponto 1</h3><label>Massa 1 (g)<input type=\"number\" step=\"any\" v-model.number=\"m1\"></label><button @click=\"capture('p1')\" :disabled=\"!online||pending||!!capturing\">Capturar RAW 1</button><p>RAW 1: <strong>{{fmt(p1)}}</strong></p></section>\n<section><h3>3. Ponto 2</h3><label>Massa 2 (g)<input type=\"number\" step=\"any\" v-model.number=\"m2\"></label><button @click=\"capture('p2')\" :disabled=\"!online||pending||!!capturing\">Capturar RAW 2</button><p>RAW 2: <strong>{{fmt(p2)}}</strong></p></section>\n</div>\n<section class=\"cal-summary\"><h3>4. Conferir e salvar</h3><p>factor = (RAW 2 − RAW 1) / (massa 2 − massa 1)</p>\n<div class=\"cal-stats\"><div><small>OFFSET</small><strong>{{fmt(offset)}}</strong></div><div><small>FACTOR (RAW/g)</small><strong>{{factor===null?'—':factor.toFixed(6)}}</strong></div></div>\n<label class=\"check\"><input type=\"checkbox\" v-model=\"absolute\"> Usar módulo da força (abs)</label>\n<div class=\"cal-actions\"><button class=\"primary\" @click=\"save\" :disabled=\"!canSave||pending||!!capturing\">Salvar calibração</button><button @click=\"reset\" :disabled=\"pending\">Limpar pontos</button></div>\n<p :class=\"erro?'error':'info'\">{{mensagem}}</p><p v-if=\"capturing\">Capturando {{capturing.target}}: {{capturing.count}} / {{capturing.total}} amostras</p></section>\n<section class=\"cal-saved\" v-if=\"saved\"><h3>Calibração no arquivo</h3><p>Offset: {{saved.offset}} · Factor: {{Number(saved.factor).toFixed(6)}} · abs: {{saved.abs}}</p><p>Atualização: {{saved.updatedAt||'não informada'}}</p></section>\n</div>\n</template>\n<script>\nexport default {\ndata(){return {raw:null,online:false,offset:null,p1:null,p2:null,m1:100,m2:500,absolute:true,saved:null,mensagem:'Aguardando...',erro:false,capturing:null,pending:false,_savedAt:null}},\ncomputed:{\n factor(){if(this.p1===null||this.p2===null||!Number.isFinite(Number(this.m1))||!Number.isFinite(Number(this.m2))||Number(this.m1)===Number(this.m2))return null;const f=(this.p2-this.p1)/(this.m2-this.m1);return Number.isFinite(f)&&f!==0?f:null},\n canSave(){return this.offset!==null&&this.factor!==null}\n},\nwatch:{msg(m){const p=m?.payload;if(!p||typeof p!=='object')return;\n if('raw'in p)this.raw=p.raw;if('online'in p)this.online=!!p.online;\n if('offset'in p)this.offset=p.offset;if('p1'in p)this.p1=p.p1;if('p2'in p)this.p2=p.p2;\n if('capture'in p)this.capturing=p.capture;if('pending'in p)this.pending=!!p.pending;\n if('saved'in p)this.saved=p.saved;if('message'in p)this.mensagem=p.message;if('error'in p)this.erro=!!p.error;\n if(p.saved&&this._savedAt!==p.saved.updatedAt){this._savedAt=p.saved.updatedAt;this.m1=Number(p.saved.p1?.grams);this.m2=Number(p.saved.p2?.grams);this.absolute=p.saved.abs!==false;}\n}},\nmethods:{\n fmt(v){return v===null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})},\n capture(action){this.send({topic:'calib_control',payload:{action}})},\n save(){this.send({topic:'calib_control',payload:{action:'save',m1:this.m1,m2:this.m2,abs:this.absolute}})},\n reset(){this.send({topic:'calib_control',payload:{action:'reset'}})}\n}}\n</script>\n<style>\n.cal-root{background:#080a0c;color:#eee;border:1px solid #30343a;border-radius:14px;padding:22px;font-family:Arial,sans-serif;max-width:1100px;margin:auto}.cal-root *{box-sizing:border-box}.cal-root h2{font-size:20px;margin:0 0 6px}.cal-root h3{font-size:16px;margin:0 0 12px}.cal-root p{color:#bfc3c8;font-size:13px}.cal-root header{border-bottom:1px solid #34383d;padding-bottom:12px}.cal-live{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:22px 0}.cal-live small,.cal-stats small{color:#aaa;font-size:11px;display:block}.cal-raw{font-size:32px;color:#13b6a5;font-weight:600;margin-top:5px}.cal-live span{font-size:11px;border-radius:30px;padding:8px 10px}.ok{background:#073d2b;color:#6af2b3}.off{background:#481c20;color:#ffa3a3}.cal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.cal-grid section,.cal-summary,.cal-saved{border:1px solid #33383e;border-radius:12px;padding:18px}.cal-root label{display:block;font-size:13px;margin:12px 0}.cal-root input[type=number]{display:block;width:100%;margin-top:8px;padding:10px;background:#15191c;color:white;border:1px solid #4b525a;border-radius:7px}.cal-root button{border:1px solid #4a565b;border-radius:8px;padding:11px 14px;background:#20292d;color:white;cursor:pointer}.cal-root button:disabled{opacity:.4;cursor:not-allowed}.cal-summary{margin-top:14px}.cal-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cal-stats div{background:#171b1e;border-radius:8px;padding:12px;overflow-wrap:anywhere}.cal-stats strong{display:block;margin-top:7px;font-size:20px}.cal-root .check{display:flex;align-items:center;gap:9px}.cal-actions{display:flex;gap:10px;flex-wrap:wrap}.cal-actions .primary{background:#008e81;border-color:#008e81}.cal-root .error{color:#ff9c9c}.cal-root .info{color:#8ce6cc}.cal-saved{margin-top:14px}.cal-saved p{overflow-wrap:anywhere}@media(max-width:700px){.cal-grid{grid-template-columns:1fr}.cal-root{padding:14px}.cal-raw{font-size:25px}}\n</style>",
-        "noerr": 0,
-        "storeOutMessages": true,
-        "passthru": false,
-        "resendOnRefresh": true,
-        "templateScope": "local",
+        "tabs": [],
+        "order": 3,
         "className": "",
-        "x": 750,
-        "y": 160,
-        "wires": [
-            [
-                "94d5b576cf6afd52"
-            ]
-        ]
+        "visible": "true",
+        "disabled": "false"
     },
     {
-        "id": "b9116444a71f1506",
-        "type": "function",
-        "z": "20873147fa42798a",
-        "name": "Confirmar gravação",
-        "func": "let c;try {c=JSON.parse(msg.payload);}catch(e){node.error('Falha ao reler calibração: '+e.message,msg);return null;}return [{topic:'writeConfirmed',payload:JSON.stringify(c)},{topic:'loadCalib',payload:c}];",
-        "outputs": 2,
-        "timeout": "",
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 490,
-        "y": 360,
-        "wires": [
-            [
-                "94d5b576cf6afd52"
-            ],
-            [
-                "246f6c8650013423"
-            ]
-        ]
-    },
-    {
-        "id": "ba7fcaff14cb47ad",
-        "type": "http in",
-        "z": "20873147fa42798a",
-        "name": "Download CSV por paciente",
-        "url": "/medidas/baixar",
-        "method": "post",
-        "upload": false,
-        "skipBodyParsing": false,
-        "swaggerDoc": "",
-        "x": 200,
-        "y": 720,
-        "wires": [
-            [
-                "340e1c6ba22e3aac"
-            ]
-        ]
-    },
-    {
-        "id": "340e1c6ba22e3aac",
-        "type": "function",
-        "z": "20873147fa42798a",
-        "name": "Renomear e enviar CSV",
-        "func": "// Requer o módulo nativo fs na aba Setup desta Function: var fs, module fs.\n// A rota HTTP deve ser protegida por autenticação/rede confiável.\nconst DIR='/home/admin/Medidas/';\nconst info=flow.get('ultimoEnsaio');\nconst nome=String(msg.payload?.nome || '').trim();\nconst slug=nome.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'')\n  .toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80);\nfunction fail(status,reason){msg.statusCode=status;msg.headers={'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'};msg.payload=reason;node.send(msg);}\nif (!slug){fail(400,'Informe o nome do paciente.');return null;}\nif (!info || info.gravando || !info.csvFile || !info.csvStamp || info.amostras<1){fail(409,'Nenhum ensaio concluído disponível.');return null;}\nif (!/^\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}$/.test(info.csvStamp)){fail(400,'Data do ensaio inválida.');return null;}\nconst source=info.csvFile;\nif (!source.startsWith(DIR) || !/^[-a-zA-Z0-9_.]+\\.csv$/.test(source.slice(DIR.length))){fail(400,'Caminho inválido.');return null;}\nconst targetName=slug+'_'+info.csvStamp+'.csv';\nconst dest=DIR+targetName;\n// Não executa gravação no caminho de uma aquisição ativa.\nconst lock=flow.get('csvDownloadBusy');\nif(lock){fail(409,'Outro download está sendo preparado.');return null;}\nflow.set('csvDownloadBusy',true);\n(async()=>{\n try{\n   if(source!==dest){\n     await fs.promises.copyFile(source,dest,fs.constants.COPYFILE_EXCL);\n   }\n   const data=await fs.promises.readFile(dest);\n   if(source!==dest) await fs.promises.unlink(source);\n   flow.set('ultimoEnsaio',{...info,csvFile:dest});\n   msg.statusCode=200;\n   msg.headers={'Content-Type':'text/csv; charset=utf-8',\n     'Content-Disposition':'attachment; filename=\"'+targetName+'\"',\n     'X-Filename':targetName,'Cache-Control':'no-store'};\n   msg.payload=data;\n   node.send(msg);\n }catch(e){node.error('Erro ao preparar CSV: '+e.message,msg);fail(e.code==='EEXIST'?409:500,e.code==='EEXIST'?'Arquivo de paciente já existe.':'Erro ao preparar o CSV.');}\n finally{flow.set('csvDownloadBusy',false);}\n})();\nreturn null;",
-        "outputs": 1,
-        "timeout": 0,
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [
-            {
-                "var": "fs",
-                "module": "fs"
-            }
+        "id": "aafc7af14e3532f9",
+        "type": "ui-base",
+        "name": "My Dashboard",
+        "path": "/dashboard",
+        "appIcon": "",
+        "includeClientData": true,
+        "acceptsClientConfig": [
+            "ui-notification",
+            "ui-control"
         ],
-        "x": 470,
-        "y": 720,
-        "wires": [
-            [
-                "f7c522ee0792772e"
-            ]
-        ]
+        "showPathInSidebar": false,
+        "headerContent": "page",
+        "navigationStyle": "default",
+        "titleBarStyle": "default",
+        "showReconnectNotification": true,
+        "notificationDisplayTime": 1,
+        "showDisconnectNotification": true,
+        "allowInstall": true
     },
     {
-        "id": "f7c522ee0792772e",
-        "type": "http response",
-        "z": "20873147fa42798a",
-        "name": "Enviar arquivo CSV",
-        "statusCode": "",
-        "headers": {},
-        "x": 730,
-        "y": 720,
-        "wires": []
-    },
-    {
-        "id": "e670cfee33a0a01e",
-        "type": "http in",
-        "z": "20873147fa42798a",
-        "name": "",
-        "url": "/",
-        "method": "get",
-        "upload": false,
-        "swaggerDoc": "",
-        "x": 310,
-        "y": 120,
-        "wires": [
-            [
-                "f13571c1c3323f7e"
-            ]
-        ]
-    },
-    {
-        "id": "f13571c1c3323f7e",
-        "type": "http response",
-        "z": "20873147fa42798a",
-        "name": "",
-        "statusCode": "302",
-        "headers": {
-            "Location": "/dashboard"
+        "id": "7880d6766d21596f",
+        "type": "ui-theme",
+        "name": "Default Theme",
+        "colors": {
+            "surface": "#121212",
+            "primary": "#009f91",
+            "bgPage": "#000000",
+            "groupBg": "#050505",
+            "groupOutline": "#292929"
         },
-        "x": 520,
-        "y": 120,
-        "wires": []
+        "sizes": {
+            "density": "default",
+            "pagePadding": "12px",
+            "groupGap": "12px",
+            "groupBorderRadius": "4px",
+            "widgetGap": "12px"
+        }
     },
     {
-        "id": "fa0ea68e6cefd922",
+        "id": "328a20020aea321e",
         "type": "global-config",
         "env": [],
         "modules": {
